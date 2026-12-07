@@ -1,0 +1,84 @@
+## .NET & Build Artifacts
+**/bin/
+**/obj/
+**/App_Data/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.trx
+.vs/
+.vscode/
+.ionide/
+
+## Secrets, Environment Variables & Local Configurations (RS02)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.local
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+**/appsettings.Production.json
+**/appsettings.Staging.json
+**/appsettings.Secrets.json
+**/secrets.json
+!**/appsettings.Local.json.example
+
+## Cryptographic Keys, Certificates & Data Protection Rings
+*.pem
+*.key
+*.pfx
+*.p12
+*.cer
+*.crt
+*.der
+*.jks
+**/key-*.xml
+
+## Cloud / AWS / IaC Credentials & State
+.aws/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+cdk.out/
+*credentials*.json
+*service-account*.json
+
+## Node / Frontend
+**/node_modules/
+**/dist/
+**/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+## Diagnostics, Logs, Dumps & Coverage
+.tmp/
+coverage/
+TestResults/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+*.log
+diag.txt
+testlog*.txt
+integration*.txt
+
+## Docker & Local Data Volumes
+postgres_data/
+postgres_aws_data/
+redis_aws_data/
+rabbitmq_aws_data/
+
+## OS Metadata
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store

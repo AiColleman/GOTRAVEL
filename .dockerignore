@@ -1,0 +1,51 @@
+# Git y metadatos IDE
+.git/
+.github/
+.gitignore
+.vs/
+.vscode/
+.tmp/
+
+# Artefactos de compilación y pruebas .NET
+**/bin/
+**/obj/
+coverage/
+TestResults/
+tests/
+*.log
+*.txt
+*.trx
+*.user
+*.suo
+
+# Frontend (desplegado por separado)
+frontend-peru-premium/
+**/node_modules/
+
+# Documentación y archivos que no necesita la imagen (salvo el OpenAPI YAML)
+docs/
+img/
+specs/
+README.md
+sdd/*
+!sdd/diseno/
+sdd/diseno/*
+!sdd/diseno/openapi/
+sdd/diseno/openapi/*
+!sdd/diseno/openapi/dmgo-api-v1.yaml
+
+# Secretos, claves criptográficas y datos locales (NUNCA incluir en la imagen Docker)
+.env
+.env.*
+**/.env
+**/.env.*
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+**/appsettings.Secrets.json
+**/App_Data/
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/key-*.xml
+docker-compose.yml

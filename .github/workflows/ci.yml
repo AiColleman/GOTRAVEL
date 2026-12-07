@@ -1,0 +1,119 @@
+name: DMGOTRAVEL CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  dotnet-build-and-tests:
+    name: .NET 10 Build, Unit, Architecture & PostgreSQL Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dmgotravel_user
+          POSTGRES_PASSWORD: dmgotravel_password_2026
+          POSTGRES_DB: dmgotravel_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: dmgotravel_aws_rabbit
+          RABBITMQ_DEFAULT_PASS: dmgotravel_aws_rabbit_2026
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: |
+          dotnet restore src/DMGoTravel.Api/DMGoTravel.Api.csproj
+          dotnet restore tests/DMGoTravel.Domain.Tests/DMGoTravel.Domain.Tests.csproj
+          dotnet restore tests/DMGoTravel.ArchitectureTests/DMGoTravel.ArchitectureTests.csproj
+          dotnet restore tests/DMGoTravel.Api.IntegrationTests/DMGoTravel.Api.IntegrationTests.csproj
+
+      - name: Build solution projects
+        run: |
+          dotnet build src/DMGoTravel.Api/DMGoTravel.Api.csproj --no-restore --configuration Release
+          dotnet build tests/DMGoTravel.Domain.Tests/DMGoTravel.Domain.Tests.csproj --no-restore --configuration Release
+          dotnet build tests/DMGoTravel.ArchitectureTests/DMGoTravel.ArchitectureTests.csproj --no-restore --configuration Release
+          dotnet build tests/DMGoTravel.Api.IntegrationTests/DMGoTravel.Api.IntegrationTests.csproj --no-restore --configuration Release
+
+      - name: Run Domain & Architecture tests
+        run: |
+          dotnet test tests/DMGoTravel.Domain.Tests/DMGoTravel.Domain.Tests.csproj --no-build --configuration Release --collect:"XPlat Code Coverage" --logger "console;verbosity=normal"
+          dotnet test tests/DMGoTravel.ArchitectureTests/DMGoTravel.ArchitectureTests.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+
+      - name: Run PostgreSQL 16 Integration tests (Memory & InProcess baseline)
+        env:
+          POSTGRES_DB: dmgotravel_dev
+          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=dmgotravel_it;Username=dmgotravel_user;Password=dmgotravel_password_2026
+        run: dotnet test tests/DMGoTravel.Api.IntegrationTests/DMGoTravel.Api.IntegrationTests.csproj --no-build --configuration Release --logger "console;verbosity=normal" --filter "FullyQualifiedName!~RedisCacheIntegrationTests&FullyQualifiedName!~RabbitMqQueueIntegrationTests"
+
+      - name: Run Redis 7 & RabbitMQ 4 Distributed Infrastructure Integration tests
+        env:
+          POSTGRES_DB: dmgotravel_dev
+          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=dmgotravel_it;Username=dmgotravel_user;Password=dmgotravel_password_2026
+          Redis__ConnectionString: localhost:6379
+          RabbitMq__ConnectionString: amqp://dmgotravel_aws_rabbit:dmgotravel_aws_rabbit_2026@localhost:5672/
+        run: dotnet test tests/DMGoTravel.Api.IntegrationTests/DMGoTravel.Api.IntegrationTests.csproj --no-build --configuration Release --logger "console;verbosity=normal" --filter "FullyQualifiedName~RedisCacheIntegrationTests|FullyQualifiedName~RabbitMqQueueIntegrationTests"
+
+  frontend-peru-premium:
+    name: Frontend Peru Premium — Vitest & Vite Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend-peru-premium/package-lock.json
+
+      - name: Install Frontend dependencies
+        working-directory: frontend-peru-premium
+        run: npm ci
+
+      - name: Run Vitest suite
+        working-directory: frontend-peru-premium
+        run: npm run test
+
+      - name: Build Frontend (TypeScript + Vite)
+        working-directory: frontend-peru-premium
+        run: npm run build

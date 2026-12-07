@@ -1,0 +1,58 @@
+name: dmgotravel-aws
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dmgotravel-aws-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dmgotravel_aws_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-dmgotravel_aws_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dmgotravel_aws_password_2026}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_aws_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dmgotravel_aws_user} -d ${POSTGRES_DB:-dmgotravel_aws_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: dmgotravel-aws-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_aws_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: dmgotravel-aws-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-dmgotravel_aws_rabbit}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-dmgotravel_aws_rabbit_2026}
+    ports:
+      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_aws_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_aws_data:
+  redis_aws_data:
+  rabbitmq_aws_data:
