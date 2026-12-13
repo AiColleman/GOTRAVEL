@@ -6,6 +6,7 @@ using DMGoTravel.Application.Common.Interfaces;
 using DMGoTravel.Application.Common.Validation;
 using DMGoTravel.Application.Features.Notifications;
 using DMGoTravel.Application.Features.Payments.Dtos;
+using DMGoTravel.Application.Features.Reservations.Voucher;
 using DMGoTravel.Domain.Modules.Audit;
 using DMGoTravel.Domain.Modules.Payments;
 using DMGoTravel.Domain.Modules.Reservations;
@@ -57,6 +58,7 @@ public sealed class StartPaymentCommandHandler : IRequestHandler<StartPaymentCom
     private readonly ICorrelationContext _correlation;
     private readonly IReservationEmailNotifier _reservationEmails;
     private readonly ILogger<StartPaymentCommandHandler> _logger;
+    private readonly IMessageBusPublisher? _messageBus;
 
     public StartPaymentCommandHandler(
         ICurrentUser currentUser,
@@ -70,7 +72,8 @@ public sealed class StartPaymentCommandHandler : IRequestHandler<StartPaymentCom
         IPendingAuditRepository pendingAudit,
         ICorrelationContext correlation,
         IReservationEmailNotifier reservationEmails,
-        ILogger<StartPaymentCommandHandler> logger)
+        ILogger<StartPaymentCommandHandler> logger,
+        IMessageBusPublisher? messageBus = null)
     {
         _currentUser = currentUser;
         _users = users;
@@ -84,6 +87,7 @@ public sealed class StartPaymentCommandHandler : IRequestHandler<StartPaymentCom
         _correlation = correlation;
         _reservationEmails = reservationEmails;
         _logger = logger;
+        _messageBus = messageBus;
     }
 
     public async Task<PaymentStartResponseDto> Handle(StartPaymentCommand request, CancellationToken cancellationToken)
@@ -274,6 +278,23 @@ public sealed class StartPaymentCommandHandler : IRequestHandler<StartPaymentCom
                 user.Profile?.FullName,
                 gatewayResult.ProviderReference,
                 cancellationToken);
+
+            if (_messageBus is { IsAsynchronousBrokerEnabled: true })
+            {
+                try
+                {
+                    await _messageBus.PublishAsync(
+                        routingKey: "voucher.generation.requested",
+                        eventType: "voucher.generation.requested",
+                        payload: new VoucherGenerationMessage(reservation.PublicId, reservation.ReservationNumber),
+                        correlationId: _correlation.CorrelationId,
+                        cancellationToken: cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "No se pudo publicar solicitud asíncrona de voucher para reserva {ReservationId}; disponible bajo demanda.", reservation.PublicId);
+                }
+            }
         }
 
         return new PaymentStartResponseDto(

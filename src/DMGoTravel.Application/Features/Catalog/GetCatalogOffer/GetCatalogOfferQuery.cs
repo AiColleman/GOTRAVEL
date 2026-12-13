@@ -25,11 +25,16 @@ public sealed class GetCatalogOfferQueryHandler : IRequestHandler<GetCatalogOffe
 {
     private readonly IOfferRepository _offers;
     private readonly IDateTimeProvider _clock;
+    private readonly ITrendingTracker? _trending;
 
-    public GetCatalogOfferQueryHandler(IOfferRepository offers, IDateTimeProvider clock)
+    public GetCatalogOfferQueryHandler(
+        IOfferRepository offers,
+        IDateTimeProvider clock,
+        ITrendingTracker? trending = null)
     {
         _offers = offers;
         _clock = clock;
+        _trending = trending;
     }
 
     public async Task<CatalogOfferDetailDto> Handle(GetCatalogOfferQuery request, CancellationToken cancellationToken)
@@ -40,6 +45,11 @@ public sealed class GetCatalogOfferQueryHandler : IRequestHandler<GetCatalogOffe
         if (offer is null)
         {
             throw new NotFoundAppException("La oferta no existe o no está disponible.");
+        }
+
+        if (_trending is not null)
+        {
+            await _trending.RecordScoreAsync("offers", offer.PublicId, 1.0, cancellationToken);
         }
 
         return CatalogMapper.ToDetail(offer, _clock.UtcNow);

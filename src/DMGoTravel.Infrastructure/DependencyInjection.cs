@@ -23,6 +23,7 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMemoryCache();
+        services.AddSingleton<CacheMetricsTracker>();
         services.AddSingleton<MemoryEpochTracker>();
         services.AddSingleton<MemoryCacheInvalidator>();
         services.AddSingleton<MemoryPublicReadCache>();
@@ -63,9 +64,32 @@ public static class DependencyInjection
                 : sp.GetRequiredService<MemoryCacheInvalidator>();
         });
 
+        services.AddOptions<RateLimitingOptions>()
+            .Configure<IConfiguration>((options, cfg) =>
+            {
+                options.Enabled = cfg.GetValue("RateLimiting:Enabled", true);
+                options.WindowSeconds = cfg.GetValue("RateLimiting:WindowSeconds", 60);
+                options.LoginPermitLimit = cfg.GetValue("RateLimiting:LoginPermitLimit", 15);
+                options.RegisterPermitLimit = cfg.GetValue("RateLimiting:RegisterPermitLimit", 10);
+                options.ForgotPasswordPermitLimit = cfg.GetValue("RateLimiting:ForgotPasswordPermitLimit", 8);
+                options.CreateReservationPermitLimit = cfg.GetValue("RateLimiting:CreateReservationPermitLimit", 12);
+            });
+        services.AddSingleton<IDistributedRateLimiter, DistributedRateLimiter>();
+
+        services.AddSingleton<MemoryTrendingTracker>();
+        services.AddSingleton<RedisTrendingTracker>();
+        services.AddSingleton<ITrendingTracker>(sp =>
+        {
+            var opts = sp.GetRequiredService<IOptions<RedisCacheOptions>>().Value;
+            return string.Equals(opts.Provider, "Redis", StringComparison.OrdinalIgnoreCase)
+                ? sp.GetRequiredService<RedisTrendingTracker>()
+                : sp.GetRequiredService<MemoryTrendingTracker>();
+        });
+
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.AddSingleton<JwtKeyProvider>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IVoucherSignatureService, HmacVoucherSignatureService>();
         services.AddSingleton<IPasswordHasher, PasswordHasherService>();
         services.AddHttpClient("Culqi", client =>
         {
@@ -225,6 +249,7 @@ public static class DependencyInjection
                 options.ExchangeName = cfg["RabbitMq:ExchangeName"] ?? "dmgo.events";
                 options.PrefetchCount = cfg.GetValue<ushort>("RabbitMq:PrefetchCount", 10);
                 options.MaxRetries = cfg.GetValue("RabbitMq:MaxRetries", 5);
+                options.ReminderDelayTtlMs = cfg.GetValue("RabbitMq:ReminderDelayTtlMs", 600_000);
             });
 
         services.AddSingleton<OutboxWakeupSignal>();
@@ -240,6 +265,7 @@ public static class DependencyInjection
         });
 
         services.AddSingleton<IInfrastructureHealthProbe, InfrastructureHealthProbe>();
+        services.AddSingleton<IInfrastructureObservabilityService, InfrastructureObservabilityService>();
 
         services.AddHostedService<IdempotencyCleanupService>();
         services.AddHostedService<ExportCleanupService>();
@@ -250,6 +276,8 @@ public static class DependencyInjection
         services.AddHostedService<RabbitMqNotificationConsumer>();
         services.AddHostedService<RabbitMqPendingAuditConsumer>();
         services.AddHostedService<RabbitMqReservationExpiryConsumer>();
+        services.AddHostedService<RabbitMqVoucherConsumer>();
+        services.AddHostedService<RabbitMqReservationReminderConsumer>();
 
         return services;
     }

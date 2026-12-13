@@ -63,11 +63,16 @@ public sealed class GetPublicHotelQueryHandler : IRequestHandler<GetPublicHotelQ
 {
     private readonly IHotelRepository _hotels;
     private readonly IDateTimeProvider _clock;
+    private readonly ITrendingTracker? _trending;
 
-    public GetPublicHotelQueryHandler(IHotelRepository hotels, IDateTimeProvider clock)
+    public GetPublicHotelQueryHandler(
+        IHotelRepository hotels,
+        IDateTimeProvider clock,
+        ITrendingTracker? trending = null)
     {
         _hotels = hotels;
         _clock = clock;
+        _trending = trending;
     }
 
     public async Task<HotelPublicDetailDto> Handle(GetPublicHotelQuery request, CancellationToken cancellationToken)
@@ -76,6 +81,11 @@ public sealed class GetPublicHotelQueryHandler : IRequestHandler<GetPublicHotelQ
         if (hotel is null)
         {
             throw new NotFoundAppException("Hotel no disponible.");
+        }
+
+        if (_trending is not null)
+        {
+            await _trending.RecordScoreAsync("hotels", hotel.PublicId, 1.0, cancellationToken);
         }
 
         var today = _clock.TodayInPeru;

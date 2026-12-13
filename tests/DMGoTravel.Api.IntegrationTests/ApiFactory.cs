@@ -70,6 +70,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                     options.Provider = "InProcess";
                 }
             });
+
+            var envRateLimitEnabled = Environment.GetEnvironmentVariable("RateLimiting__Enabled");
+            services.PostConfigure<RateLimitingOptions>(options =>
+            {
+                if (string.IsNullOrWhiteSpace(envRateLimitEnabled))
+                {
+                    // Desactivado en la fábrica base para no interferir con suites masivas que registran docenas
+                    // de cuentas desde 127.0.0.1; Spec016IntegrationTests lo activa explícitamente para validar 429.
+                    options.Enabled = false;
+                }
+            });
         });
     }
 
@@ -108,6 +119,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         cacheInvalidator?.InvalidateCatalog();
         cacheInvalidator?.InvalidateMobility();
         cacheInvalidator?.InvalidateHotels();
+
+        var memoryTrending = scope.ServiceProvider.GetService<MemoryTrendingTracker>();
+        memoryTrending?.Clear();
     }
 
     private static void ResetDatabase()

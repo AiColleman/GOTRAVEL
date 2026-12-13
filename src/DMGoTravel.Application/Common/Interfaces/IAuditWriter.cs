@@ -89,6 +89,8 @@ public static class AuditActions
     public const string AdminMediaUpload = "admin.media.upload";
     public const string AdminMediaReplace = "admin.media.replace";
     public const string AdminMediaDelete = "admin.media.delete";
+    public const string AdminInfrastructureCachePurge = "admin.infrastructure.cachePurge";
+    public const string AdminInfrastructureDlqReplay = "admin.infrastructure.dlqReplay";
 
     public const string ActorHuman = "human";
     public const string ActorSystem = "system";

@@ -147,7 +147,7 @@ builder.Services.AddCors(options =>
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials()
-            .WithExposedHeaders("ETag", "X-Correlation-Id", "X-Report-Reference-At", "X-Export-Reference-At", "Content-Disposition");
+            .WithExposedHeaders("ETag", "X-Correlation-Id", "X-Report-Reference-At", "X-Export-Reference-At", "Content-Disposition", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-Voucher-Signature");
     });
 });
 
@@ -178,6 +178,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 app.UseAuthentication();
+app.UseMiddleware<RateLimitingMiddleware>();
 app.UseAuthorization();
 
 // Endpoint de diagnóstico de salud (FR-014: retrocompatible + estado de dependencias)
@@ -219,6 +220,7 @@ app.MapAdminReportEndpoints();
 app.MapWebhookEndpoints();
 app.MapAdminRefundEndpoints();
 app.MapAdminNotificationEndpoints();
+app.MapAdminInfrastructureEndpoints();
 app.MapMediaEndpoints();
 app.MapOpenApiEndpoints();
 

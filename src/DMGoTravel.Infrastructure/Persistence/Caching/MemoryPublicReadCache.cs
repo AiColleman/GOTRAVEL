@@ -18,6 +18,13 @@ public sealed class MemoryEpochTracker
         _ => 0
     };
 
+    public IReadOnlyDictionary<string, long> Snapshot() => new Dictionary<string, long>
+    {
+        ["catalog"] = GetEpoch("catalog"),
+        ["hotels"] = GetEpoch("hotels"),
+        ["mobility"] = GetEpoch("mobility")
+    };
+
     public void IncrementCatalog() => Interlocked.Increment(ref _catalogEpoch);
     public void IncrementMobility() => Interlocked.Increment(ref _mobilityEpoch);
     public void IncrementHotels() => Interlocked.Increment(ref _hotelsEpoch);
@@ -28,15 +35,18 @@ public sealed class MemoryPublicReadCache : IPublicReadCache
     private readonly IMemoryCache _cache;
     private readonly MemoryEpochTracker _epochs;
     private readonly RedisCacheOptions _options;
+    private readonly CacheMetricsTracker? _metrics;
 
     public MemoryPublicReadCache(
         IMemoryCache cache,
         MemoryEpochTracker epochs,
-        IOptions<RedisCacheOptions> options)
+        IOptions<RedisCacheOptions> options,
+        CacheMetricsTracker? metrics = null)
     {
         _cache = cache;
         _epochs = epochs;
         _options = options.Value;
+        _metrics = metrics;
     }
 
     public Task<T?> GetAsync<T>(string scope, string keySuffix, CancellationToken cancellationToken = default)
@@ -48,8 +58,14 @@ public sealed class MemoryPublicReadCache : IPublicReadCache
         }
 
         var key = BuildKey(scope, keySuffix);
-        var found = _cache.TryGetValue<T>(key, out var value) ? value : null;
-        return Task.FromResult(found);
+        if (_cache.TryGetValue<T>(key, out var value) && value is not null)
+        {
+            _metrics?.RecordHit();
+            return Task.FromResult<T?>(value);
+        }
+
+        _metrics?.RecordMiss();
+        return Task.FromResult<T?>(null);
     }
 
     public Task SetAsync<T>(string scope, string keySuffix, T value, TimeSpan? ttl = null, CancellationToken cancellationToken = default)
@@ -68,6 +84,7 @@ public sealed class MemoryPublicReadCache : IPublicReadCache
 
         var key = BuildKey(scope, keySuffix);
         _cache.Set(key, value, effectiveTtl);
+        _metrics?.RecordWrite();
         return Task.CompletedTask;
     }
 

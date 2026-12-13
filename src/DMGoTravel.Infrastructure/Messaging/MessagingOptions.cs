@@ -19,6 +19,13 @@ public sealed class MessagingOptions
     public int NotificationRetryTtlMs { get; set; } = 15_000;
     public int AuditRetryTtlMs { get; set; } = 30_000;
     public int ExpiryRetryTtlMs { get; set; } = 10_000;
+    public int VoucherRetryTtlMs { get; set; } = 10_000;
+    public int ReminderRetryTtlMs { get; set; } = 15_000;
+
+    /// <summary>
+    /// Retardo TTL de la cola diferida de recordatorio pre-expiración (por defecto 10 minutos = 600000 ms).
+    /// </summary>
+    public int ReminderDelayTtlMs { get; set; } = 600_000;
 
     public string QueuePrefix { get; set; } = string.Empty;
 

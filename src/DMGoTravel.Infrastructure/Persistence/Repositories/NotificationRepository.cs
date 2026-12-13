@@ -69,4 +69,14 @@ public sealed class NotificationRepository : INotificationRepository
 
         return new PagedResult<NotificationIncident>(items, page, pageSize, total);
     }
+
+    public Task<bool> ExistsDeliveryForSubjectAsync(
+        string template,
+        string subjectSubstring,
+        CancellationToken cancellationToken = default) =>
+        _db.NotificationDeliveries
+            .AsNoTracking()
+            .AnyAsync(
+                d => d.Template == template && d.Subject.Contains(subjectSubstring),
+                cancellationToken);
 }

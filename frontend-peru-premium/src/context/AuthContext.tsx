@@ -247,12 +247,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await systemApi.health();
         if (active) setApiOnline(true);
 
-        if (document.cookie.includes('dmgo_csrf=')) {
+        const hasActiveOAuthCallback =
+          typeof window !== 'undefined' &&
+          window.location.search.includes('code=') &&
+          window.location.search.includes('state=');
+
+        if (!hasActiveOAuthCallback && document.cookie.includes('dmgo_csrf=')) {
           const refreshed = await runDeduplicatedBootstrapRefresh();
           if (!active) return;
           if (refreshed) {
             applySession(refreshed);
-          } else if (!tokenRef.current?.startsWith('demo_preview_')) {
+          } else if (!tokenRef.current) {
             applySession(null);
           }
         }
@@ -335,6 +340,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return null;
     }
   }, [applySession]);
+
+  // Renovación silenciosa proactiva antes de que expire el Access Token (5 min),
+  // evitando cierres de sesión inesperados mientras el viajero explora el sitio.
+  useEffect(() => {
+    if (!session || session.accessToken.startsWith('demo_preview_')) return;
+    const ttlSeconds = Math.max(60, session.expiresIn || 300);
+    const refreshDelayMs = Math.max(30_000, (ttlSeconds - 45) * 1000);
+
+    const timer = window.setTimeout(() => {
+      if (document.cookie.includes('dmgo_csrf=')) {
+        void refreshSession();
+      }
+    }, refreshDelayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [session, refreshSession]);
 
   const updateLocalUser = useCallback((patch: Partial<UserSummaryDto>) => {
     setSessionState((prev) => {

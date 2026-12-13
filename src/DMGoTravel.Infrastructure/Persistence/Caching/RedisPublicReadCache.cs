@@ -85,10 +85,12 @@ public sealed class RedisConnectionProvider : IDisposable
                 var timeoutMs = Math.Clamp(_options.OperationTimeoutMs, 50, 5000);
                 var config = ConfigurationOptions.Parse(_options.ConnectionString, ignoreUnknown: true);
                 config.AbortOnConnectFail = false;
-                config.ConnectTimeout = timeoutMs;
+                // El handshake TCP inicial (especialmente con resolución localhost IPv6/IPv4 en Windows)
+                // necesita un margen razonable; las lecturas/escrituras siguen acotadas por OperationTimeoutMs (200 ms).
+                config.ConnectTimeout = Math.Max(2000, timeoutMs);
                 config.SyncTimeout = timeoutMs;
                 config.AsyncTimeout = timeoutMs;
-                config.ConnectRetry = 1;
+                config.ConnectRetry = 2;
 
                 _multiplexer = ConnectionMultiplexer.Connect(config);
                 return _multiplexer;
@@ -123,15 +125,18 @@ public sealed class RedisPublicReadCache : IPublicReadCache
     private readonly RedisConnectionProvider _connectionProvider;
     private readonly RedisCacheOptions _options;
     private readonly ILogger<RedisPublicReadCache> _logger;
+    private readonly CacheMetricsTracker? _metrics;
 
     public RedisPublicReadCache(
         RedisConnectionProvider connectionProvider,
         IOptions<RedisCacheOptions> options,
-        ILogger<RedisPublicReadCache> logger)
+        ILogger<RedisPublicReadCache> logger,
+        CacheMetricsTracker? metrics = null)
     {
         _connectionProvider = connectionProvider;
         _options = options.Value;
         _logger = logger;
+        _metrics = metrics;
     }
 
     public async Task<T?> GetAsync<T>(string scope, string keySuffix, CancellationToken cancellationToken = default)
@@ -145,6 +150,7 @@ public sealed class RedisPublicReadCache : IPublicReadCache
         var db = _connectionProvider.TryGetDatabase();
         if (db is null)
         {
+            _metrics?.RecordFallback();
             return null;
         }
 
@@ -158,13 +164,25 @@ public sealed class RedisPublicReadCache : IPublicReadCache
             var raw = await db.StringGetAsync(key).WaitAsync(cts.Token);
             if (raw.IsNullOrEmpty)
             {
+                _metrics?.RecordMiss();
                 return null;
             }
 
-            return JsonSerializer.Deserialize<T>((string)raw!, JsonOptions);
+            var deserialized = JsonSerializer.Deserialize<T>((string)raw!, JsonOptions);
+            if (deserialized is not null)
+            {
+                _metrics?.RecordHit();
+            }
+            else
+            {
+                _metrics?.RecordMiss();
+            }
+
+            return deserialized;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
+            _metrics?.RecordFallback();
             _logger.LogWarning(
                 ex,
                 "Lectura Redis falló para scope '{Scope}' ({KeySuffix}). Degradando fail-open a PostgreSQL.",
@@ -191,6 +209,7 @@ public sealed class RedisPublicReadCache : IPublicReadCache
         var db = _connectionProvider.TryGetDatabase();
         if (db is null)
         {
+            _metrics?.RecordFallback();
             return;
         }
 
@@ -203,14 +222,44 @@ public sealed class RedisPublicReadCache : IPublicReadCache
             var key = BuildEntryKey(scope, epoch, keySuffix);
             var payload = JsonSerializer.Serialize(value, JsonOptions);
             await db.StringSetAsync(key, payload, effectiveTtl).WaitAsync(cts.Token);
+            _metrics?.RecordWrite();
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
+            _metrics?.RecordFallback();
             _logger.LogWarning(
                 ex,
                 "Escritura Redis falló para scope '{Scope}' ({KeySuffix}). Continuando en modo fail-open.",
                 scope,
                 keySuffix);
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<string, long>?> TryReadEpochsAsync(CancellationToken cancellationToken = default)
+    {
+        var db = _connectionProvider.TryGetDatabase();
+        if (db is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(Math.Clamp(_options.OperationTimeoutMs, 50, 5000));
+
+            var scopes = new[] { "catalog", "hotels", "mobility" };
+            var result = new Dictionary<string, long>(scopes.Length);
+            foreach (var scope in scopes)
+            {
+                result[scope] = await GetEpochAsync(db, scope, cts.Token);
+            }
+
+            return result;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
         }
     }
 
@@ -249,6 +298,7 @@ public sealed class RedisCacheInvalidator : ICacheInvalidator
 
     public void InvalidateCatalog()
     {
+        // _localInvalidator ya incrementa CacheMetricsTracker.RecordInvalidation()
         _localInvalidator.InvalidateCatalog();
         IncrementEpochFailOpen("catalog");
     }

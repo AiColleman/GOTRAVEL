@@ -90,6 +90,11 @@ const AdminClientsPage = lazy(() =>
 const AdminAuditPage = lazy(() =>
   import('./pages/admin/AdminCommercialAndGovernance').then((m) => ({ default: m.AdminAuditPage }))
 );
+const AdminInfrastructurePage = lazy(() =>
+  import('./pages/admin/AdminInfrastructurePage').then((m) => ({
+    default: m.AdminInfrastructurePage,
+  }))
+);
 
 export const AppRoutes: React.FC = () => (
   <>
@@ -169,6 +174,7 @@ export const AppRoutes: React.FC = () => (
 
           <Route path="clientes" element={<AdminClientsPage />} />
           <Route path="auditoria" element={<AdminAuditPage />} />
+          <Route path="infraestructura" element={<AdminInfrastructurePage />} />
 
           {/* Rutas heredadas redirigidas a sus nuevas secciones dedicadas */}
           <Route path="comercial" element={<Navigate to="/admin/hoteles" replace />} />

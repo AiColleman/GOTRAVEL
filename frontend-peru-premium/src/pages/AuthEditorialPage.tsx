@@ -16,8 +16,12 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PERU_ASSETS } from '../lib/peruCatalog';
 import { GoogleMark, PeruPhoto } from '../components/ui/EditorialPrimitives';
+import type { AuthSessionDto } from '../types/api';
 
 type AuthViewMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset';
+
+// Deduplica el intercambio OAuth 2.0 (code + state de un solo uso) ante el doble montaje de React StrictMode en desarrollo.
+const inflightGoogleCallbacks = new Map<string, Promise<AuthSessionDto>>();
 
 export const AuthEditorialPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -84,15 +88,23 @@ export const AuthEditorialPage: React.FC = () => {
   React.useEffect(() => {
     if (!oauthCode || !oauthState) return;
     let active = true;
+    const key = `${oauthCode}::${oauthState}`;
+    let pending = inflightGoogleCallbacks.get(key);
+    if (!pending) {
+      pending = authApi.googleCallback(oauthCode, oauthState);
+      inflightGoogleCallbacks.set(key, pending);
+    }
+
     (async () => {
       setSubmitting(true);
       try {
-        const sess = await authApi.googleCallback(oauthCode, oauthState);
+        const sess = await pending;
         if (!active) return;
         completeOAuthSession(sess);
         notifySuccess(`¡Autenticado con Google como ${sess.user.fullName}!`);
         navigate(sess.user.role === 'admin' ? '/admin/reportes' : returnTo, { replace: true });
       } catch (err) {
+        inflightGoogleCallbacks.delete(key);
         const refreshed = await refreshSession();
         if (active && refreshed) {
           notifySuccess(`¡Sesión iniciada como ${refreshed.user.fullName}!`);

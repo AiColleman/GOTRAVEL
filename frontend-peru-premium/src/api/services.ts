@@ -10,6 +10,7 @@ import type {
   AuditEntryDto,
   AuditPageDto,
   AuthSessionDto,
+  CachePurgeResultDto,
   CatalogAdminItemDto,
   CatalogAdminPageDto,
   CatalogApiType,
@@ -20,6 +21,7 @@ import type {
   ClientSummaryDto,
   CreateReservationRequest,
   DepartureDto,
+  DlqReplayResultDto,
   ExportAcceptedDto,
   ExportJobDto,
   HealthResponse,
@@ -28,6 +30,7 @@ import type {
   HotelPublicDetailDto,
   HotelPublicListDto,
   ImageAssetDto,
+  InfrastructureOverviewDto,
   InventoryRowDto,
   LodgingProposalDto,
   LodgingProposalListDto,
@@ -50,7 +53,10 @@ import type {
   ReportRowPageDto,
   ReservationDto,
   ReservationPageDto,
+  ReservationVoucherDto,
   RoomTypeDto,
+  TrendingCatalogDto,
+  VoucherVerificationResultDto,
 } from '../types/api';
 
 function buildQuery(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -226,6 +232,9 @@ export const catalogApi = {
 
   getDetail: (type: CatalogApiType, id: string) =>
     requestJson<CatalogOfferDetailDto>(`/api/v1/catalog/${type}/${id}`),
+
+  getTrending: (limit = 6) =>
+    requestJson<TrendingCatalogDto>(`/api/v1/catalog/trending${buildQuery({ limit })}`),
 };
 
 export const hotelsApi = {
@@ -266,6 +275,17 @@ export const reservationsApi = {
       idempotent: true,
       ifMatchVersion: version,
     }),
+
+  getVoucher: (id: string) =>
+    requestJson<ReservationVoucherDto>(`/api/v1/reservations/${id}/voucher`, { auth: true }),
+
+  downloadVoucherPdf: (id: string) =>
+    downloadAuthenticatedBlob(`/api/v1/reservations/${id}/voucher.pdf`),
+};
+
+export const vouchersApi = {
+  verify: (code: string) =>
+    requestJson<VoucherVerificationResultDto>(`/api/v1/vouchers/verify${buildQuery({ code })}`),
 };
 
 export const paymentsApi = {
@@ -748,4 +768,26 @@ export const adminApi = {
 
   downloadReportPdf: (id: string) =>
     downloadAuthenticatedBlob(`/api/v1/admin/reports/${id}/pdf`),
+
+  getInfrastructureOverview: () =>
+    requestJson<InfrastructureOverviewDto>('/api/v1/admin/infrastructure/overview', {
+      auth: true,
+    }),
+
+  purgeInfrastructureCache: (scope: 'all' | 'catalog' | 'hotels' | 'mobility' = 'all') =>
+    requestJson<CachePurgeResultDto>('/api/v1/admin/infrastructure/cache/purge', {
+      method: 'POST',
+      auth: true,
+      body: { scope },
+    }),
+
+  replayDeadLetterQueue: (queueKey: string, maxMessages = 25) =>
+    requestJson<DlqReplayResultDto>(
+      `/api/v1/admin/infrastructure/queues/${encodeURIComponent(queueKey)}/replay-dlq`,
+      {
+        method: 'POST',
+        auth: true,
+        body: { maxMessages },
+      }
+    ),
 };

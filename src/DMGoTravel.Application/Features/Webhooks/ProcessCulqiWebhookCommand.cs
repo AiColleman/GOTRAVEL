@@ -3,6 +3,7 @@ using DMGoTravel.Application.Common.Exceptions;
 using DMGoTravel.Application.Common.Interfaces;
 using DMGoTravel.Application.Features.Notifications;
 using DMGoTravel.Application.Features.Payments.Refunds;
+using DMGoTravel.Application.Features.Reservations.Voucher;
 using DMGoTravel.Domain.Common;
 using DMGoTravel.Domain.Modules.Payments;
 using DMGoTravel.Domain.Modules.Reservations;
@@ -33,6 +34,7 @@ public sealed class ProcessCulqiWebhookCommandHandler : IRequestHandler<ProcessC
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditWriter _audit;
     private readonly IReservationEmailNotifier _reservationEmails;
+    private readonly IMessageBusPublisher? _messageBus;
 
     public ProcessCulqiWebhookCommandHandler(
         IWebhookSignatureVerifier signatureVerifier,
@@ -46,7 +48,8 @@ public sealed class ProcessCulqiWebhookCommandHandler : IRequestHandler<ProcessC
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         IAuditWriter audit,
-        IReservationEmailNotifier reservationEmails)
+        IReservationEmailNotifier reservationEmails,
+        IMessageBusPublisher? messageBus = null)
     {
         _signatureVerifier = signatureVerifier;
         _webhookEvents = webhookEvents;
@@ -60,6 +63,7 @@ public sealed class ProcessCulqiWebhookCommandHandler : IRequestHandler<ProcessC
         _unitOfWork = unitOfWork;
         _audit = audit;
         _reservationEmails = reservationEmails;
+        _messageBus = messageBus;
     }
 
     public async Task<WebhookAckDto> Handle(ProcessCulqiWebhookCommand request, CancellationToken cancellationToken)
@@ -228,6 +232,25 @@ public sealed class ProcessCulqiWebhookCommandHandler : IRequestHandler<ProcessC
                     detail.Client.FullName,
                     reference,
                     cancellationToken);
+            }
+
+            if (_messageBus is { IsAsynchronousBrokerEnabled: true })
+            {
+                try
+                {
+                    await _messageBus.PublishAsync(
+                        routingKey: "voucher.generation.requested",
+                        eventType: "voucher.generation.requested",
+                        payload: new VoucherGenerationMessage(
+                            newlyConfirmedReservation.PublicId,
+                            newlyConfirmedReservation.ReservationNumber),
+                        correlationId: $"culqi-voucher-{newlyConfirmedReservation.PublicId:N}",
+                        cancellationToken: cancellationToken);
+                }
+                catch
+                {
+                    // Fail-open: el voucher también puede generarse bajo demanda.
+                }
             }
         }
 

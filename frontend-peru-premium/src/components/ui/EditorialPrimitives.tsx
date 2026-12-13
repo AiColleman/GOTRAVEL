@@ -9,6 +9,7 @@ import {
   Clock,
   Compass,
   Download,
+  Flame,
   Heart,
   Lock,
   MapPin,
@@ -39,7 +40,14 @@ import {
   resolveMediaUrl,
 } from '../../lib/peruCatalog';
 import { encodeIsoQrCode } from '../../lib/qrCode';
-import type { CatalogOfferDto, HotelPublicItemDto, ReservationDto } from '../../types/api';
+import { useTrendingEntry } from '../../lib/useTrendingCatalog';
+import { reservationsApi } from '../../api/services';
+import type {
+  CatalogOfferDto,
+  HotelPublicItemDto,
+  ReservationDto,
+  ReservationVoucherDto,
+} from '../../types/api';
 
 export const BrandLogo: React.FC<{ inverse?: boolean }> = ({ inverse = false }) => (
   <span className="inline-flex items-center gap-3 select-none group shrink-0">
@@ -793,8 +801,11 @@ export const ExperienceCard: React.FC<{
   offer: CatalogOfferDto;
   seedIndex?: number;
   preferredStartDate?: string;
-}> = ({ offer, seedIndex = 0, preferredStartDate }) => {
+  trendingRank?: number | null;
+}> = ({ offer, seedIndex = 0, preferredStartDate, trendingRank }) => {
   const { isSaved, toggleSaved } = useFavorites();
+  const liveTrending = useTrendingEntry('offers', offer.id);
+  const effectiveTrendingRank = trendingRank ?? liveTrending?.rank ?? null;
   const baseHref = offer.type === 'package' ? `/paquetes/${offer.id}` : `/tours/${offer.id}`;
   const detailHref =
     preferredStartDate && /^\d{4}-\d{2}-\d{2}$/.test(preferredStartDate)
@@ -838,6 +849,12 @@ export const ExperienceCard: React.FC<{
             <span className="px-2.5 py-1 rounded-full bg-[#FFFCF8]/95 text-[#12232E] text-[10px] font-bold uppercase tracking-wider shadow-sm">
               {offer.type === 'package' ? 'Paquete Turístico' : 'Tour Turístico'}
             </span>
+            {effectiveTrendingRank !== null && (
+              <span className="px-2.5 py-1 rounded-full bg-[#12232E]/92 text-[#F0BC5E] border border-[#C89B54]/45 text-[10px] font-bold uppercase tracking-wider shadow-sm inline-flex items-center gap-1">
+                <Flame className="w-3 h-3 text-[#FF8A5B] fill-current" />
+                {effectiveTrendingRank <= 3 ? `Top #${effectiveTrendingRank} Tendencia` : 'En Tendencia'}
+              </span>
+            )}
             {offer.badgeHint && (
               <span className="px-2.5 py-1 rounded-full bg-[#B84A27] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm inline-flex items-center gap-1">
                 <Sparkles className="w-2.5 h-2.5" />
@@ -929,8 +946,11 @@ export const ExperienceCard: React.FC<{
 export const HotelEditorialCard: React.FC<{
   hotel: HotelPublicItemDto;
   seedIndex?: number;
-}> = ({ hotel, seedIndex = 0 }) => {
+  trendingRank?: number | null;
+}> = ({ hotel, seedIndex = 0, trendingRank }) => {
   const { isSaved, toggleSaved } = useFavorites();
+  const liveTrending = useTrendingEntry('hotels', hotel.id);
+  const effectiveTrendingRank = trendingRank ?? liveTrending?.rank ?? null;
   const meta = extractHotelEditorialMeta(hotel);
   const primaryImg = hotel.images.find((i) => i.isPrimary)?.url ?? hotel.images[0]?.url;
   const visibleServices = hotel.services.slice(0, 4);
@@ -959,6 +979,12 @@ export const HotelEditorialCard: React.FC<{
             ) : (
               <span className="px-2.5 py-1 rounded-full bg-[#FBECE9]/95 text-[#8E2B17] text-[10px] font-bold uppercase tracking-wider shadow-xs">
                 Sin disponibilidad
+              </span>
+            )}
+            {effectiveTrendingRank !== null && (
+              <span className="px-2.5 py-1 rounded-full bg-[#12232E]/92 text-[#F0BC5E] border border-[#C89B54]/45 text-[10px] font-bold uppercase tracking-wider shadow-xs inline-flex items-center gap-1">
+                <Flame className="w-3 h-3 text-[#FF8A5B] fill-current" />
+                {effectiveTrendingRank <= 3 ? `Top #${effectiveTrendingRank} Tendencia` : 'En Tendencia'}
               </span>
             )}
 
@@ -1242,7 +1268,40 @@ export const ReservationTravelVoucher: React.FC<ReservationTravelVoucherProps> =
   travelerEmail,
   providerReference,
 }) => {
+  const [signedVoucher, setSignedVoucher] = useState<ReservationVoucherDto | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const isEligibleForOfficialVoucher =
+    !reservation.id.startsWith('demo-') &&
+    (reservation.status === 'confirmed' || reservation.status === 'completed');
+
+  useEffect(() => {
+    let active = true;
+    if (!isEligibleForOfficialVoucher) {
+      setSignedVoucher(null);
+      return () => {
+        active = false;
+      };
+    }
+
+    reservationsApi
+      .getVoucher(reservation.id)
+      .then((dto) => {
+        if (active) setSignedVoucher(dto);
+      })
+      .catch(() => {
+        // Degrada silenciosamente al QR local cuando la API no está disponible
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reservation.id, reservation.status, isEligibleForOfficialVoucher]);
+
   const qrDataPayload = React.useMemo(() => {
+    if (signedVoucher?.qrPayload) {
+      return signedVoucher.qrPayload;
+    }
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
@@ -1251,11 +1310,26 @@ export const ReservationTravelVoucher: React.FC<ReservationTravelVoucherProps> =
       return `${origin}/cuenta?orden=${encodeURIComponent(reservation.reservationNumber)}`;
     }
     return `${origin}/checkout/${encodeURIComponent(reservation.id)}`;
-  }, [reservation.id, reservation.reservationNumber]);
+  }, [signedVoucher?.qrPayload, reservation.id, reservation.reservationNumber]);
 
   const qrEncoded = React.useMemo(() => encodeIsoQrCode(qrDataPayload), [qrDataPayload]);
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
+    if (isEligibleForOfficialVoucher) {
+      setDownloadingPdf(true);
+      try {
+        const { blob, fileName } = await reservationsApi.downloadVoucherPdf(reservation.id);
+        triggerBrowserDownload(
+          blob,
+          fileName || `Voucher-Oficial-${reservation.reservationNumber}.pdf`
+        );
+        return;
+      } catch {
+        // Fallback autónomo al generador PDF 1.4 local si la red se interrumpe
+      } finally {
+        setDownloadingPdf(false);
+      }
+    }
     const lines: string[] = [
       '========================================================================',
       '  DM GO TRAVEL - VIAJES PERU PREMIUM | PASE OFICIAL DE VIAJE Y VOUCHER  ',
@@ -1338,11 +1412,12 @@ export const ReservationTravelVoucher: React.FC<ReservationTravelVoucherProps> =
         <div className="no-print flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={downloadingPdf}
             onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#B84A27] hover:bg-[#943618] text-white text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#B84A27] hover:bg-[#943618] disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            Descargar PDF Oficial
+            {downloadingPdf ? 'Emitiendo PDF...' : 'Descargar PDF Oficial'}
           </button>
           <button
             type="button"
@@ -1469,9 +1544,16 @@ export const ReservationTravelVoucher: React.FC<ReservationTravelVoucherProps> =
             <span className="font-mono text-xs font-bold text-[#12232E] block">
               #{reservation.reservationNumber}
             </span>
-            <span className="text-[10px] text-[#5C6B73] block">
-              Escanea o presenta en embarque
-            </span>
+            {signedVoucher ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E7F3EE] text-[#15523F] border border-[#B6DEC9] text-[9px] font-bold uppercase tracking-wider">
+                <ShieldCheck className="w-2.5 h-2.5" />
+                {signedVoucher.signatureThumbprint}
+              </span>
+            ) : (
+              <span className="text-[10px] text-[#5C6B73] block">
+                Escanea o presenta en embarque
+              </span>
+            )}
           </div>
         </div>
       </div>

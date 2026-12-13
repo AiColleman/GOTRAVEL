@@ -70,7 +70,7 @@ internal static class AuthCookies
             return parsed == SameSiteMode.None && !secure ? SameSiteMode.Lax : parsed;
         }
 
-        return secure ? SameSiteMode.None : SameSiteMode.Strict;
+        return secure ? SameSiteMode.None : SameSiteMode.Lax;
     }
 
     public static bool HasValidCsrf(HttpContext context)

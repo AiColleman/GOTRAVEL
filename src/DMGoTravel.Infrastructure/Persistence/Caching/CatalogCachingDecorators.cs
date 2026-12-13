@@ -22,11 +22,16 @@ public sealed class MemoryCacheInvalidator : ICacheInvalidator
 {
     private readonly IMemoryCache _cache;
     private readonly MemoryEpochTracker _epochs;
+    private readonly CacheMetricsTracker? _metrics;
 
-    public MemoryCacheInvalidator(IMemoryCache cache, MemoryEpochTracker? epochs = null)
+    public MemoryCacheInvalidator(
+        IMemoryCache cache,
+        MemoryEpochTracker? epochs = null,
+        CacheMetricsTracker? metrics = null)
     {
         _cache = cache;
         _epochs = epochs ?? new MemoryEpochTracker();
+        _metrics = metrics;
     }
 
     public void InvalidateCatalog()
@@ -34,17 +39,20 @@ public sealed class MemoryCacheInvalidator : ICacheInvalidator
         _epochs.IncrementCatalog();
         _cache.Remove(CatalogCacheKeys.ActiveOffers(OfferType.Tour));
         _cache.Remove(CatalogCacheKeys.ActiveOffers(OfferType.Package));
+        _metrics?.RecordInvalidation();
     }
 
     public void InvalidateMobility()
     {
         _epochs.IncrementMobility();
         _cache.Remove(CatalogCacheKeys.ActiveMobility);
+        _metrics?.RecordInvalidation();
     }
 
     public void InvalidateHotels()
     {
         _epochs.IncrementHotels();
+        _metrics?.RecordInvalidation();
     }
 }
 

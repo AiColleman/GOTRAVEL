@@ -49,6 +49,12 @@ public interface IReservationEmailNotifier
         string currency,
         string? providerRefundReference,
         CancellationToken cancellationToken = default);
+
+    Task NotifyReservationPaymentReminderAsync(
+        Reservation reservation,
+        string recipientEmail,
+        string? fullName,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -264,6 +270,34 @@ public sealed class ReservationEmailNotifier : IReservationEmailNotifier
             idempotencyKey: $"res-refund-exec-{reservation.PublicId:N}",
             actionUrl: accountUrl,
             actionLabel: "Ver estado en Mi Cuenta",
+            highlightCode: reservation.ReservationNumber,
+            cancellationToken: cancellationToken);
+    }
+
+    public Task NotifyReservationPaymentReminderAsync(
+        Reservation reservation,
+        string recipientEmail,
+        string? fullName,
+        CancellationToken cancellationToken = default)
+    {
+        var greeting = BuildGreeting(fullName);
+        var details = BuildReservationDetailsLines(reservation);
+        var checkoutUrl = $"{_emailSender.FrontendBaseUrl}/checkout/{reservation.PublicId}";
+
+        var body =
+            $"{greeting}\n" +
+            $"Tus cupos reservados para la orden #{reservation.ReservationNumber} siguen bloqueados temporalmente, pero quedan pocos minutos antes de que la ventana de pago expire.\n" +
+            $"{details}\n" +
+            $"Completa tu pago ahora para confirmar tu experiencia y emitir tu Voucher Oficial con código QR.";
+
+        return DispatchSafeAsync(
+            template: "reservation.payment_reminder",
+            recipientEmail: recipientEmail,
+            subject: $"Últimos minutos para completar tu pago — Reserva #{reservation.ReservationNumber}",
+            bodyText: body,
+            idempotencyKey: $"res-reminder-{reservation.PublicId:N}",
+            actionUrl: checkoutUrl,
+            actionLabel: "Completar mi pago ahora",
             highlightCode: reservation.ReservationNumber,
             cancellationToken: cancellationToken);
     }

@@ -547,3 +547,112 @@ export interface ReportDetailDto {
   pdfStatus: string;
   summary: ReportSummaryDto;
 }
+
+// --- Spec 016: Observability, Trending ZSET & Signed QR Vouchers ---
+export interface TrendingEntryDto {
+  id: string;
+  score: number;
+  rank: number;
+}
+
+export interface TrendingCatalogDto {
+  offers: TrendingEntryDto[];
+  hotels: TrendingEntryDto[];
+  observedAtUtc: string;
+}
+
+export interface ReservationVoucherDto {
+  reservationId: string;
+  reservationNumber: string;
+  status: string;
+  offerName: string;
+  departureStartLima: string;
+  travelers: number;
+  total: string;
+  currency: string;
+  verificationCode: string;
+  qrPayload: string;
+  signatureThumbprint: string;
+  issuedAtUtc: string;
+  prewarmedByWorker: boolean;
+}
+
+export interface VoucherVerificationResultDto {
+  valid: boolean;
+  reason: string;
+  reservationNumber?: string | null;
+  status?: string | null;
+  maskedTraveler?: string | null;
+  offerName?: string | null;
+  departureStartLima?: string | null;
+  travelers?: number | null;
+  lodgingSummary?: string | null;
+  issuedAtUtc?: string | null;
+}
+
+export interface DependencyLatencyStatusDto {
+  name: string;
+  provider: string;
+  status: 'Healthy' | 'Degraded' | 'Unhealthy' | string;
+  latencyMs: number;
+  detail?: string | null;
+}
+
+export interface CacheObservabilityMetricsDto {
+  provider: 'Redis' | 'Memory' | string;
+  enabled: boolean;
+  ttlSeconds: number;
+  instancePrefix: string;
+  hits: number;
+  misses: number;
+  hitRatioPercent: number;
+  writes: number;
+  fallbacks: number;
+  invalidations: number;
+  epochs: Record<string, number>;
+}
+
+export interface QueuePipelineStatsDto {
+  key: string;
+  displayName: string;
+  routingKey: string;
+  primaryQueue: string;
+  readyCount: number;
+  consumerCount: number;
+  retryQueue: string;
+  retryCount: number;
+  dlqQueue: string;
+  dlqCount: number;
+  delayedQueue?: string | null;
+  delayedCount: number;
+  brokerConnected: boolean;
+}
+
+export interface InfrastructureOverviewDto {
+  overallStatus: 'Healthy' | 'Degraded' | 'Unhealthy' | string;
+  observedAtUtc: string;
+  dependencies: {
+    postgres: DependencyLatencyStatusDto;
+    cache: DependencyLatencyStatusDto;
+    messaging: DependencyLatencyStatusDto;
+  };
+  cache: CacheObservabilityMetricsDto;
+  queues: QueuePipelineStatsDto[];
+}
+
+export interface CachePurgeResultDto {
+  scope: string;
+  purgedScopes: string[];
+  epochs: Record<string, number>;
+  purgedAtUtc: string;
+}
+
+export interface DlqReplayResultDto {
+  queueKey: string;
+  dlqQueue: string;
+  targetRoutingKey: string;
+  requestedMaxMessages: number;
+  replayedCount: number;
+  remainingDlqCount: number;
+  replayedAtUtc: string;
+}

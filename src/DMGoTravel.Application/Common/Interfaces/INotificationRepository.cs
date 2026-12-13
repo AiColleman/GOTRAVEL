@@ -35,4 +35,5 @@ public interface INotificationRepository
     Task<NotificationIncident?> GetIncidentByPublicIdAsync(Guid publicId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NotificationIncident>> GetOpenIncidentsByDeliveryIdAsync(long deliveryId, CancellationToken cancellationToken = default);
     Task<PagedResult<NotificationIncident>> ListIncidentsAsync(int page, int pageSize, string? status, CancellationToken cancellationToken = default);
+    Task<bool> ExistsDeliveryForSubjectAsync(string template, string subjectSubstring, CancellationToken cancellationToken = default);
 }

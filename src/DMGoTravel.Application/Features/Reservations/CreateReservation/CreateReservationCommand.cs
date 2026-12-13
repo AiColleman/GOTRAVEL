@@ -7,6 +7,7 @@ using DMGoTravel.Application.Common.Interfaces;
 using DMGoTravel.Application.Common.Validation;
 using DMGoTravel.Application.Features.Notifications;
 using DMGoTravel.Application.Features.Reservations.Dtos;
+using DMGoTravel.Application.Features.Reservations.Voucher;
 using DMGoTravel.Domain.Common;
 using DMGoTravel.Domain.Modules.Catalog;
 using DMGoTravel.Domain.Modules.Reservations;
@@ -61,6 +62,8 @@ public sealed class CreateReservationCommandHandler : IRequestHandler<CreateRese
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditWriter _audit;
     private readonly IReservationEmailNotifier _reservationEmails;
+    private readonly ITrendingTracker? _trending;
+    private readonly IMessageBusPublisher? _messageBus;
 
     public CreateReservationCommandHandler(
         ICurrentUser currentUser,
@@ -72,7 +75,9 @@ public sealed class CreateReservationCommandHandler : IRequestHandler<CreateRese
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         IAuditWriter audit,
-        IReservationEmailNotifier reservationEmails)
+        IReservationEmailNotifier reservationEmails,
+        ITrendingTracker? trending = null,
+        IMessageBusPublisher? messageBus = null)
     {
         _currentUser = currentUser;
         _users = users;
@@ -84,6 +89,8 @@ public sealed class CreateReservationCommandHandler : IRequestHandler<CreateRese
         _unitOfWork = unitOfWork;
         _audit = audit;
         _reservationEmails = reservationEmails;
+        _trending = trending;
+        _messageBus = messageBus;
     }
 
     public async Task<ReservationDto> Handle(CreateReservationCommand request, CancellationToken cancellationToken)
@@ -142,6 +149,7 @@ public sealed class CreateReservationCommandHandler : IRequestHandler<CreateRese
         };
 
         ReservationLodgingSnapshot? lodgingSnapshot = null;
+        Guid? bookedHotelPublicId = null;
         var heldNights = new List<DMGoTravel.Domain.Modules.Hotels.RoomInventoryNight>();
 
         if (request.ProposalId.HasValue && request.RoomTypeId.HasValue)
@@ -186,6 +194,7 @@ public sealed class CreateReservationCommandHandler : IRequestHandler<CreateRese
             }
 
             heldNights.AddRange(nights);
+            bookedHotelPublicId = hotel.PublicId;
             lodgingSnapshot = new ReservationLodgingSnapshot(
                 proposal.Id,
                 hotel.Name,
@@ -264,6 +273,32 @@ public sealed class CreateReservationCommandHandler : IRequestHandler<CreateRese
             user.Email,
             user.Profile?.FullName,
             cancellationToken);
+
+        if (_trending is not null)
+        {
+            await _trending.RecordScoreAsync("offers", offer.PublicId, 3.0, cancellationToken);
+            if (bookedHotelPublicId.HasValue)
+            {
+                await _trending.RecordScoreAsync("hotels", bookedHotelPublicId.Value, 3.0, cancellationToken);
+            }
+        }
+
+        if (_messageBus is { IsAsynchronousBrokerEnabled: true })
+        {
+            try
+            {
+                await _messageBus.PublishAsync(
+                    routingKey: "reservation.reminder.schedule",
+                    eventType: "reservation.reminder.schedule",
+                    payload: new ReservationReminderMessage(reservation.PublicId, reservation.ReservationNumber),
+                    correlationId: $"reminder-{reservation.PublicId:N}",
+                    cancellationToken: cancellationToken);
+            }
+            catch
+            {
+                // Fail-open: la reserva ya fue confirmada en PostgreSQL (SoT).
+            }
+        }
 
         return await _dtoFactory.CreateAsync(reservation, cancellationToken);
     }

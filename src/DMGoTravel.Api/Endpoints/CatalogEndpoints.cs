@@ -1,5 +1,6 @@
 using DMGoTravel.Api.Contracts;
 using DMGoTravel.Application.Features.Catalog.GetCatalogOffer;
+using DMGoTravel.Application.Features.Catalog.GetTrendingCatalog;
 using DMGoTravel.Application.Features.Catalog.ListCatalog;
 using MediatR;
 
@@ -10,6 +11,18 @@ public static class CatalogEndpoints
     public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/catalog").WithTags("Catalog");
+
+        group.MapGet("/trending", async (
+            int? limit,
+            IMediator mediator,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await mediator.Send(
+                new GetTrendingCatalogQuery(limit ?? 6),
+                cancellationToken);
+            return Results.Ok(result);
+        })
+        .AllowAnonymous();
 
         group.MapGet("/{type}", async (
             string type,

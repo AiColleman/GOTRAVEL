@@ -6,7 +6,7 @@ Este directorio contiene la estructura nativa de **GitHub Spec Kit (`specify` v0
 - **Feature activa actual**: configurada en [`.specify/feature.json`](../.specify/feature.json) (`specs/015-aws-deployment`)
 - **Próximo número automático** para `/speckit-specify`: `016-...`
 
-## Índice de Funcionalidades (`001`–`015`)
+## Índice de Funcionalidades (`001`–`016`)
 
 | Nº | Carpeta Spec Kit | Requisitos (`RF`) | Historias (`HU`) | Estado | Artefactos Spec Kit |
 |---|---|---|---|---|---|
@@ -25,6 +25,7 @@ Este directorio contiene la estructura nativa de **GitHub Spec Kit (`specify` v0
 | 013 | [`013-movilidad-informativa`](013-movilidad-informativa/) | Ampliación `DEC-038`–`DEC-052` | Sin HU oficial nueva | Implemented | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
 | 014 | [`014-rabbitmq-redis-infra`](014-rabbitmq-redis-infra/) | Evolución infra `ADR-018` / `ADR-019` (`AC01`, `AC02`, `AC03`, `RP06`) | Evolución transversal (preserva `001`–`013`) | Implemented | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
 | 015 | [`015-aws-deployment`](015-aws-deployment/) | Despliegue AWS `ADR-020` (`AC01`, `AC02`, `AC04`, `AC05`, `AC09`, `AC11`, `RS02`) | Evolución transversal (preserva `001`–`014`) | Ready for Implementation | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
+| 016 | [`016-observability-vouchers-trending`](016-observability-vouchers-trending/) | Observabilidad Admin, Rate Limiting + Trending `ZSET` y Voucher QR + Recordatorio 10m | Evolución transversal sobre Redis 7 y RabbitMQ 4 | In Implementation | `spec`, `plan`, `tasks` |
 
 ## Cobertura Completa `HU-01`–`HU-23` y `RF01`–`RF24`
 

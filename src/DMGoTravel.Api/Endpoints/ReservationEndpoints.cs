@@ -3,6 +3,7 @@ using DMGoTravel.Application.Features.Reservations.CancelReservation;
 using DMGoTravel.Application.Features.Reservations.CreateReservation;
 using DMGoTravel.Application.Features.Reservations.GetReservation;
 using DMGoTravel.Application.Features.Reservations.ListReservations;
+using DMGoTravel.Application.Features.Reservations.Voucher;
 using MediatR;
 
 namespace DMGoTravel.Api.Endpoints;
@@ -55,6 +56,29 @@ public static class ReservationEndpoints
             return Results.Ok(result);
         });
 
+        group.MapGet("/{id:guid}/voucher", async (
+            Guid id,
+            IMediator mediator,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await mediator.Send(new GetReservationVoucherQuery(id), cancellationToken);
+            return Results.Ok(result);
+        });
+
+        group.MapGet("/{id:guid}/voucher.pdf", async (
+            Guid id,
+            HttpContext httpContext,
+            IMediator mediator,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await mediator.Send(new GetReservationVoucherPdfQuery(id), cancellationToken);
+            httpContext.Response.Headers["X-Voucher-Signature"] = result.SignatureThumbprint;
+            return Results.File(
+                fileContents: result.PdfBytes,
+                contentType: "application/pdf",
+                fileDownloadName: result.FileName);
+        });
+
         group.MapPost("/{id:guid}/cancel", async (
             Guid id,
             CancelReservationRequest request,
@@ -71,6 +95,17 @@ public static class ReservationEndpoints
 
             return Results.Ok(result);
         });
+
+        app.MapGet("/api/v1/vouchers/verify", async (
+            string? code,
+            IMediator mediator,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await mediator.Send(new VerifyVoucherCodeQuery(code), cancellationToken);
+            return Results.Ok(result);
+        })
+        .WithTags("Vouchers")
+        .AllowAnonymous();
 
         return app;
     }
