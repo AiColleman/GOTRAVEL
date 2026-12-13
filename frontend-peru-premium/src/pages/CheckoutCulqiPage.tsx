@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
   createCulqiCheckoutAdapter,
+  CulqiCheckoutClosedError,
   type CulqiTokenResult,
 } from '../integrations/culqiCheckout';
 import {
@@ -97,7 +98,16 @@ export const CheckoutCulqiPage: React.FC = () => {
     };
   }, [reservationId, allowDemoSimulation, demoReservations, notifyError]);
 
+  useEffect(() => {
+    return () => {
+      culqiAdapter.cancelActive?.();
+    };
+  }, [culqiAdapter]);
+
   const handleMethodChange = (next: PaymentMethodType) => {
+    culqiAdapter.cancelActive?.();
+    setProcessing(false);
+    setProcessingStep(0);
     setMethod(next);
     setLastToken(null);
     attemptIdemKeyRef.current = createIdempotencyKey();
@@ -120,8 +130,6 @@ export const CheckoutCulqiPage: React.FC = () => {
 
     setProcessing(true);
     setProcessingStep(0);
-    const stepTimer1 = window.setTimeout(() => setProcessingStep(1), 220);
-    const stepTimer2 = window.setTimeout(() => setProcessingStep(2), 480);
     try {
       // 1. Tokenización aislada vía Adaptador Culqi Checkout v4 / Sandbox AC11 (RS07: cero PAN/CVV en React)
       const tokenized = await culqiAdapter.tokenize({
@@ -131,9 +139,11 @@ export const CheckoutCulqiPage: React.FC = () => {
         method,
       });
       setLastToken(tokenized);
+      setProcessingStep(1);
 
       // 2. Modo Vista Previa exclusivamente para órdenes o entornos de demostración/desarrollo
       if (isDemoOrder) {
+        setProcessingStep(2);
         const confirmedRes: ReservationDto = {
           ...reservation,
           status: 'confirmed',
@@ -168,6 +178,7 @@ export const CheckoutCulqiPage: React.FC = () => {
         tokenized.tokenId,
         tokenized.email
       );
+      setProcessingStep(2);
       setPaymentAttempt(response.payment);
       setProviderRef(response.providerData?.providerReference ?? tokenized.tokenId);
 
@@ -194,10 +205,12 @@ export const CheckoutCulqiPage: React.FC = () => {
         );
       }
     } catch (err) {
+      if (err instanceof CulqiCheckoutClosedError) {
+        // El viajero cerró voluntariamente el modal de Culqi (ej. para cambiar entre Tarjeta y Yape).
+        return;
+      }
       notifyError(err, 'No se pudo procesar el pago');
     } finally {
-      window.clearTimeout(stepTimer1);
-      window.clearTimeout(stepTimer2);
       setProcessing(false);
     }
   };

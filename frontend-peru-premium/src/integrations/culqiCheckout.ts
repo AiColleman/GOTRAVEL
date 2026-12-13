@@ -21,10 +21,18 @@ export interface CulqiTokenizeInput {
   method: PaymentMethodType;
 }
 
+export class CulqiCheckoutClosedError extends Error {
+  constructor() {
+    super('Se cerró la ventana de Culqi antes de completar el pago.');
+    this.name = 'CulqiCheckoutClosedError';
+  }
+}
+
 export interface ICulqiCheckoutPort {
   readonly mode: 'culqi-js-v4' | 'sandbox-ac11';
   readonly publicKeyConfigured: boolean;
   tokenize(input: CulqiTokenizeInput): Promise<CulqiTokenResult>;
+  cancelActive?: () => void;
 }
 
 interface CulqiGlobalSdk {
@@ -100,16 +108,137 @@ class CulqiSdkV4Adapter implements ICulqiCheckoutPort {
   public readonly mode = 'culqi-js-v4' as const;
   public readonly publicKeyConfigured = true;
   private readonly publicKey: string;
+  private activeCancel: (() => void) | null = null;
 
   constructor(publicKey: string) {
     this.publicKey = publicKey;
   }
 
+  public cancelActive(): void {
+    this.activeCancel?.();
+  }
+
   public async tokenize(input: CulqiTokenizeInput): Promise<CulqiTokenResult> {
+    // Si existía un modal anterior pendiente, cerrarlo limpiamente antes de abrir uno nuevo
+    this.activeCancel?.();
+
     const sdk = await loadCulqiScriptOnce();
     const amountCents = Math.max(100, Math.round(parseDecimal(input.amountPen) * 100));
 
     return new Promise<CulqiTokenResult>((resolve, reject) => {
+      let settled = false;
+      let sawModal = false;
+      let closeGraceTimer: number | null = null;
+
+      const isCulqiModalVisible = (): boolean => {
+        const nodes = document.querySelectorAll<HTMLElement>(
+          '#culqi_checkout_frame, iframe[src*="culqi.com"], [id*="culqi_checkout"]'
+        );
+        for (const el of Array.from(nodes)) {
+          const style = window.getComputedStyle(el);
+          if (
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            style.opacity !== '0'
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const cleanup = () => {
+        if (closeGraceTimer !== null) {
+          window.clearTimeout(closeGraceTimer);
+          closeGraceTimer = null;
+        }
+        window.clearInterval(pollId);
+        observer.disconnect();
+        window.removeEventListener('message', onWindowMessage);
+        if (this.activeCancel === cancelCurrent) {
+          this.activeCancel = null;
+        }
+      };
+
+      const settleResolve = (result: CulqiTokenResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(result);
+      };
+
+      const settleReject = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+
+      const scheduleClosedCheck = (delayMs = 220) => {
+        if (settled || closeGraceTimer !== null) return;
+        closeGraceTimer = window.setTimeout(() => {
+          closeGraceTimer = null;
+          if (!settled && !sdk.token?.id && !isCulqiModalVisible()) {
+            settleReject(new CulqiCheckoutClosedError());
+          }
+        }, delayMs);
+      };
+
+      const cancelCurrent = () => {
+        try {
+          sdk.close?.();
+        } catch {
+          // Ignorar errores al cerrar modal ya desmontado
+        }
+        settleReject(new CulqiCheckoutClosedError());
+      };
+
+      this.activeCancel = cancelCurrent;
+
+      const onWindowMessage = (event: MessageEvent) => {
+        if (settled) return;
+        const origin = (event.origin || '').toLowerCase();
+        if (!origin.includes('culqi.com')) return;
+        const raw =
+          typeof event.data === 'string'
+            ? event.data.toLowerCase()
+            : JSON.stringify(event.data ?? '').toLowerCase();
+        if (raw.includes('close') || raw.includes('cerrado') || raw.includes('dismiss')) {
+          scheduleClosedCheck(250);
+        }
+      };
+
+      window.addEventListener('message', onWindowMessage);
+
+      const observer = new MutationObserver(() => {
+        if (settled) return;
+        const visible = isCulqiModalVisible();
+        if (visible) {
+          sawModal = true;
+        } else if (sawModal) {
+          scheduleClosedCheck(250);
+        }
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class', 'hidden'],
+      });
+
+      const pollId = window.setInterval(() => {
+        if (settled) return;
+        const visible = isCulqiModalVisible();
+        if (visible) {
+          sawModal = true;
+        } else if (sawModal) {
+          scheduleClosedCheck(180);
+        }
+      }, 300);
+
+      // Limpiar estado residual de intentos anteriores en el objeto global window.Culqi
+      sdk.token = undefined;
+      sdk.error = undefined;
       sdk.publicKey = this.publicKey;
       sdk.settings({
         title: 'DMGOTRAVEL · Viajes Perú Premium',
@@ -128,8 +257,12 @@ class CulqiSdkV4Adapter implements ICulqiCheckoutPort {
 
       window.culqi = () => {
         if (sdk.token?.id) {
-          sdk.close?.();
-          resolve({
+          try {
+            sdk.close?.();
+          } catch {
+            // Ignorar cierre redundante
+          }
+          settleResolve({
             tokenId: sdk.token.id,
             method: input.method,
             email: sdk.token.email || input.email,
@@ -143,7 +276,7 @@ class CulqiSdkV4Adapter implements ICulqiCheckoutPort {
           sdk.error?.user_message ||
           sdk.error?.merchant_message ||
           'Culqi rechazó la tokenización del medio de pago.';
-        reject(new Error(message));
+        settleReject(new Error(message));
       };
 
       sdk.open();
