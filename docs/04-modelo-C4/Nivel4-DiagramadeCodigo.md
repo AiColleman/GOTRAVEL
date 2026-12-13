@@ -58,11 +58,11 @@ Los modelos de Reports son DTOs/proyecciones y no agregados de escritura. Audit 
 | Contrato / clase | Ubicación y función |
 |---|---|
 | IUnitOfWork / EfUnitOfWork | Application / Infrastructure; commit local compartido |
-| AppDbContext | Infrastructure; EF Core y Npgsql hacia PostgreSQL de Supabase |
+| AppDbContext | Infrastructure; EF Core y Npgsql hacia PostgreSQL 16 (Amazon RDS) |
 | ICurrentUser / IClock | Application; actor autenticado y tiempo controlable |
-| IObjectStorage / R2ObjectStorage | Application / Infrastructure; multimedia de Catalog y Hotels |
-| ExpireReservationsJob | Infrastructure; Hangfire invoca ExpirePendingReservationsHandler |
-| DispatchNotificationsJob | Infrastructure; invoca SendPendingNotificationsHandler |
+| IMediaStorage / S3MediaStorage | Application / Infrastructure; multimedia privada en Amazon S3 (`ADR-020`; `LocalSandboxMediaStorage` en local) |
+| ReservationExpiryWorker | Infrastructure; `BackgroundService` invoca vencimiento de reservas pendientes (`InProcess` en AWS v1) |
+| NotificationDispatchWorker | Infrastructure; `BackgroundService` despacha intenciones del PostgreSQL Outbox |
 
 Background Jobs es ejecución técnica dentro del mismo monolito, no un agregado ni servicio desplegable independiente. La base de datos se representa en C4 nivel 2/3; estas vistas UML muestran las clases de acceso mediante repositorios y contexto.
 
@@ -125,8 +125,8 @@ El total se obtiene de tarifas del backend: componente turístico más la suma d
 | `IReportsReadStore` / `EfReportsReadStore` / `IReportExporter` | Puertos / lector | Aplicación / Infraestructura | Proyecciones transversales acordadas y exportación; no modifica agregados de otros módulos. |
 | `AuditLog` / `IAuditWriter` / `EfAuditWriter` | Entidad / puerto / adaptador | Dominio / Aplicación / Infraestructura | Anexa actor, acción, entidad, identificador, instante y cambios relevantes sin secretos. |
 | `SearchAuditLogsHandler` / `IAuditReadStore` | Caso de uso / puerto | Aplicación | Consulta administrativa paginada; no expone edición o eliminación de auditoría. |
-| `IObjectStorage` / `R2ObjectStorage` | Puerto / adaptador compartido | Aplicación / Infraestructura | Almacena y recupera multimedia para Catalog y Hotels; valida permisos en los casos de uso consumidores y prevé limpieza de objetos huérfanos. |
-| `ExpireReservationsJob` / `DispatchNotificationsJob` | Adaptadores de ejecución | Infraestructura | Hangfire invoca los casos de uso de vencimiento y envío; cada ejecución crea su scope. |
+| `IMediaStorage` / `S3MediaStorage` | Puerto / adaptador compartido | Aplicación / Infraestructura | Almacena y recupera multimedia en Amazon S3 privado vía IAM (`ADR-020`; `LocalSandboxMediaStorage` en local) para Catalog, Hotels y Mobility; valida permisos en los casos de uso consumidores y prevé limpieza de objetos huérfanos. |
+| `ReservationExpiryWorker` / `NotificationDispatchWorker` | Adaptadores de ejecución | Infraestructura | `BackgroundService` sobre PostgreSQL Outbox (`InProcess` en AWS v1; evolución a RabbitMQ en `ADR-018`); cada ejecución crea su scope. |
 | `ReconcilePaymentHandler` / `ReconcilePaymentsJob` | Caso de uso / job propuestos | Aplicación / Infraestructura | Revisan resultados desconocidos o tardíos según el flujo de proveedor; no realizan otro cobro ciego ni presuponen devolución automática. |
 | `Program` / `DependencyInjection` | Composición | Host / Infraestructura | Registra Handlers, contratos, contexto, adaptadores y jobs. No contiene reglas del negocio. |
 
@@ -181,7 +181,7 @@ La intención persistida evita perder el correo entre commit y programación. La
 
 | Elemento del diagrama | Patrón o principio |
 |---|---|
-| CulqiPaymentGateway, GoogleIdentityProvider, ResendEmailService y R2ObjectStorage | **Adapter**: traduce contratos internos a integraciones externas. |
+| CulqiHttpPaymentGateway, GoogleOAuthService, ResendHttpEmailSender y S3MediaStorage | **Adapter**: traduce contratos internos a integraciones externas y servicios AWS (`ADR-020`). |
 | IReservationRepository / EfReservationRepository y repositorios de otros módulos | **Repository**: separa persistencia de la coordinación de negocio. |
 | IUnitOfWork / EfUnitOfWork / AppDbContext | **Unit of Work**: delimita un commit local compartido; no sustituye el control de concurrencia. |
 | Commands, Queries, Handlers e ISender | **Mediator y CQRS**: despacho de casos de uso y separación de operaciones de lectura/escritura. MediatR no es un broker durable. |

@@ -18,7 +18,7 @@ Implements public hotel exploration, departure-linked lodging proposal discovery
 
 **Testing**: xUnit v3 (`HotelDomainTests`, `HotelAndLodgingReservationTests`), Vitest, Playwright
 
-**Target Platform**: Linux Docker container (Render) + React SPA (Vercel)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith REST API + React SPA)
 

@@ -12,15 +12,14 @@ La solución se implementará como una aplicación web con:
 - **Estilo de backend:** Monolito Modular.
 - **Enfoque interno:** Clean Architecture.
 - **Patrón de aplicación:** CQRS con MediatR.
-- **Persistencia:** PostgreSQL mediante Entity Framework Core.
-- **Background Jobs:** Hangfire.
+- **Persistencia:** PostgreSQL 16 (Amazon RDS privado, cifrado KMS) mediante Entity Framework Core.
+- **Background Jobs:** `BackgroundService` + Transactional Outbox sobre PostgreSQL (`ADR-018`; RabbitMQ evolutivo).
 - **Pagos:** Culqi.
 - **Correo:** Resend.
-- **Multimedia:** Cloudflare R2.
-- **Hosting frontend:** Vercel.
-- **Hosting backend:** Render.
-- **DNS:** Cloudflare.
-- **Perímetro de la API:** Cloudflare Proxy/WAF.
+- **Multimedia:** Amazon S3 (bucket privado vía IAM, `S3MediaStorage`).
+- **Hosting frontend:** Amazon S3 (privado, OAC) + Amazon CloudFront.
+- **Hosting backend:** Amazon EC2 (Docker) detrás de Application Load Balancer (`sa-east-1`).
+- **DNS y perímetro:** Amazon Route 53 + Amazon CloudFront + AWS WAF (`ADR-020`).
 - **API Gateway independiente:** no requerido en la primera versión.
 
 ---
@@ -40,30 +39,24 @@ DMGOTRAVEL se organiza en cuatro zonas principales:
 flowchart LR
 
     U["👤 Cliente / Administrador"]
+    R53["Amazon Route 53<br/>DNS"]
+    CF["Amazon CloudFront + AWS WAF<br/>CDN · HTTPS · WAF"]
 
-    subgraph FRONT["Frontend"]
-        DNS["Cloudflare DNS<br/>DNS Only"]
-        VERCEL["Vercel<br/>Edge / CDN / Hosting"]
-        REACT["React + TypeScript<br/>Vite"]
-
-        DNS --> VERCEL
-        VERCEL --> REACT
+    subgraph FRONT["Frontend (S3 privado + OAC)"]
+        S3F[("S3 Frontend<br/>React 19 + TypeScript + Vite")]
     end
 
-    subgraph EDGE["Perímetro API"]
-        CF["Cloudflare Proxy<br/>WAF + TLS + DDoS"]
+    subgraph BACK["Backend (VPC 10.20.0.0/16 · sa-east-1)"]
+        ALB["Application Load Balancer<br/>HTTPS · health checks"]
+        EC2["Amazon EC2 (Docker)<br/>ASP.NET Core 10 · Monolito Modular :8080"]
+
+        ALB --> EC2
     end
 
-    subgraph BACK["Backend"]
-        RENDER["Render"]
-        API["ASP.NET Core REST API<br/>Monolito Modular"]
-
-        RENDER --> API
-    end
-
-    subgraph DATA["Persistencia"]
-        DB[("PostgreSQL<br/>Supabase")]
-        R2[("Cloudflare R2<br/>Multimedia")]
+    subgraph DATA["Persistencia y soporte AWS"]
+        DB[("Amazon RDS<br/>PostgreSQL 16 · privado · KMS")]
+        S3M[("Amazon S3<br/>Multimedia privado · IAM")]
+        SM["Secrets Manager & CloudWatch"]
     end
 
     subgraph EXT["Servicios externos"]
@@ -72,15 +65,17 @@ flowchart LR
         GOOGLE["Google OAuth 2.0<br/>OpenID Connect"]
     end
 
-    U --> DNS
-    REACT -->|"HTTPS / REST / JSON"| CF
-    CF --> RENDER
+    U --> R53
+    U -->|"HTTPS (same-origin)"| CF
+    CF -->|"default /*"| S3F
+    CF -->|"/api/* · /health"| ALB
 
-    API --> DB
-    API --> R2
-    API <--> CULQI
-    API --> RESEND
-    API <--> GOOGLE
+    EC2 --> DB
+    EC2 --> S3M
+    EC2 --> SM
+    EC2 <--> CULQI
+    EC2 --> RESEND
+    EC2 <--> GOOGLE
 ```
 
 ---
@@ -88,64 +83,17 @@ flowchart LR
 ![Diagrama de la arquitectura inicial](/img/DMGOTRAVEL-arquitectura-inicial.png)
 # 2. Flujo de acceso
 
-## 2.1 Frontend
+## 2.1 Frontend y API (same-origin en AWS `sa-east-1`)
 
-El frontend se publicará en:
-
-```text
-https://dmgotravel.com
-https://www.dmgotravel.com
-```
-
-Flujo:
+Frontend y API se publican bajo el mismo dominio servido por **Amazon CloudFront + AWS WAF** (`ADR-020`):
 
 ```text
-Usuario
-   |
-   v
-Cloudflare DNS
-DNS Only
-   |
-   v
-Vercel
-Edge / CDN / Hosting
-   |
-   v
-React + TypeScript
+https://dmgotravel.com          -> S3 Frontend privado (OAC) -> React + TypeScript
+https://dmgotravel.com/api/*    -> Application Load Balancer (HTTPS) -> EC2 Docker (ASP.NET Core 10)
+https://dmgotravel.com/health   -> Application Load Balancer (HTTPS) -> EC2 Docker (ASP.NET Core 10)
 ```
 
-Cloudflare administrará el DNS, pero no se añadirá inicialmente como proxy adicional delante de Vercel.
-
-Vercel será responsable del hosting y de su infraestructura Edge/CDN para el frontend.
-
----
-
-## 2.2 API
-
-La API se publicará mediante:
-
-```text
-https://api.dmgotravel.com
-```
-
-Flujo:
-
-```text
-React + TypeScript
-        |
-        v
-Cloudflare Proxy
-WAF + TLS + DDoS
-        |
-        v
-Render
-        |
-        v
-ASP.NET Core REST API
-Monolito Modular
-```
-
-En esta primera versión **no existe un API Gateway independiente**.
+En esta primera versión **no existe un API Gateway independiente**. Ver detalle en [`arquitectura-de-despliegue.md`](./arquitectura-de-despliegue.md).
 
 ---
 
@@ -185,7 +133,7 @@ Esto corresponde a un **Monolito Modular**, no a microservicios.
 | **Notifications** | Correos transaccionales mediante Resend. |
 | **Reports** | Indicadores y reportes. |
 | **Audit** | Registro de operaciones críticas. |
-| **Background Jobs** | Vencimiento de reservas y tareas con Hangfire. |
+| **Background Jobs** | Vencimiento de reservas y outbox con `BackgroundService` sobre PostgreSQL (`ADR-018`). |
 
 ---
 
@@ -203,7 +151,7 @@ flowchart TB
     Presentation["Presentation<br/>ASP.NET Core REST API"]
     Application["Application<br/>CQRS / MediatR / Use Cases"]
     Domain["Domain<br/>Entidades / Reglas / Value Objects"]
-    Infrastructure["Infrastructure<br/>EF Core / Culqi / Resend / R2 / Identity"]
+    Infrastructure["Infrastructure<br/>EF Core / Culqi / Resend / S3 / Identity"]
 
     Presentation --> Application
     Application --> Domain
@@ -216,8 +164,8 @@ flowchart TB
 # 6. Persistencia
 
 ```text
-PostgreSQL
-Supabase
+PostgreSQL 16
+Amazon RDS (subredes privadas, cifrado KMS)
 Entity Framework Core
 Npgsql
 ```
@@ -261,13 +209,13 @@ ASP.NET Core
 Resend API
 ```
 
-## Cloudflare R2
+## Amazon S3 (Multimedia)
 
 ```text
-ASP.NET Core
+ASP.NET Core (S3MediaStorage vía IAM)
   |
   v
-Cloudflare R2
+Amazon S3 (bucket privado)
 ```
 
 ## Google

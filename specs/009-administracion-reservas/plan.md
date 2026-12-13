@@ -18,7 +18,7 @@ Implements `admin`-only paginated reservation querying with AND-combined filters
 
 **Testing**: xUnit v3 (`AdminReservationDomainTests`, `AdminReservationTests`), Playwright (`admin-full-console.spec.ts`)
 
-**Target Platform**: Linux Docker container (Render) + React SPA (Vercel)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith REST API + Admin Console UI)
 

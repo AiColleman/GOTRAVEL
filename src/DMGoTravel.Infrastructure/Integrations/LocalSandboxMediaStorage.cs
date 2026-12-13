@@ -5,7 +5,7 @@ namespace DMGoTravel.Infrastructure.Integrations;
 
 /// <summary>
 /// Almacenamiento local en disco para desarrollo y pruebas de integración (Spec 012).
-/// Implementa el puerto IMediaStorage, intercambiable por un adaptador S3 para Cloudflare R2.
+/// Implementa el puerto IMediaStorage, intercambiable por S3MediaStorage sobre Amazon S3 privado (ADR-020).
 /// </summary>
 public sealed class LocalSandboxMediaStorage : IMediaStorage
 {

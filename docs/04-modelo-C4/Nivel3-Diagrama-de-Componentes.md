@@ -44,9 +44,9 @@ Mantener el PNG junto a este Markdown para visualizarlo mediante el enlace relat
 | **Notifications** | Confirmaciones por correo. | Intenciones persistidas propuestas para entrega recuperable; envío por Resend; control de intentos, reintentos y resultados sin revertir pagos. | `Modules/Notifications/` en Domain, Application e Infrastructure. |
 | **Reports** | Indicadores y exportación administrativa. | Queries y proyecciones sobre datos del negocio; filtros de periodo y estado; exportación; prevención del doble conteo por intentos de pago. No modifica agregados ajenos. | `Modules/Reports/` en Application e Infrastructure. |
 | **Audit** | Registro de operaciones críticas. | Anexar actor, acción, entidad, identificador, instante y cambios relevantes; consulta administrativa; sin operaciones de edición o eliminación desde la aplicación. | `Modules/Audit/` en Domain, Application e Infrastructure. |
-| **Background Jobs** | Ejecución programada y recuperación de trabajo. | Hangfire invoca vencimiento de reservas y envío pendiente. La conciliación programada de pagos es una propuesta sujeta al contrato Culqi. No duplica reglas de negocio. | `src/DMGoTravel.Infrastructure/BackgroundJobs/` |
+| **Background Jobs** | Ejecución programada y recuperación de trabajo. | Workers `BackgroundService` + PostgreSQL Transactional Outbox (`InProcess` en AWS v1; RabbitMQ evolutivo según `ADR-018`) ejecutan vencimiento de reservas y despacho pendiente. No duplican reglas de negocio. | `src/DMGoTravel.Infrastructure/BackgroundJobs/` |
 | **Persistencia compartida** | Acceso técnico y coordinación transaccional. | AppDbContext, configuraciones EF Core, migraciones y unidad de trabajo; repositorios de cada módulo participan en una transacción común cuando corresponde. | `src/DMGoTravel.Infrastructure/Persistence/` y repositorios en `Infrastructure/Modules/{Modulo}/`. |
-| **Almacenamiento multimedia** | Adaptación del almacenamiento externo. | Implementación de IObjectStorage para R2; gestión de objetos, referencias y limpieza recuperable propuesta para archivos huérfanos. | `src/DMGoTravel.Infrastructure/Storage/`; contrato en `Application/Common/`. |
+| **Almacenamiento multimedia** | Adaptación del almacenamiento externo. | Implementación de `IMediaStorage` (`S3MediaStorage` para Amazon S3 en AWS y `LocalSandboxMediaStorage` en desarrollo); gestión de objetos, referencias y limpieza. | `src/DMGoTravel.Infrastructure/Integrations/`; contrato en `Application/Common/Interfaces/`. |
 
 `Domain`, `Application` e `Infrastructure` abrevían los proyectos `src/DMGoTravel.Domain/`, `src/DMGoTravel.Application/` y `src/DMGoTravel.Infrastructure/`. Cada módulo conserva sus contratos en Application. La raíz de composición `src/DMGoTravel.Api/Program.cs` conecta implementaciones y configura el host; no constituye un módulo de negocio.
 
@@ -67,7 +67,7 @@ Mantener el PNG junto a este Markdown para visualizarlo mediante el enlace relat
 | Background Jobs | Reservations | Ejecuta vencimiento de pending, revalida estado bajo protección transaccional y libera una sola vez. | Caso de uso interno ExpirePendingReservations. |
 | Background Jobs | Notifications | Recupera intenciones pendientes y ejecuta envío o reintento. | Caso de uso interno; trabajo persistente recuperable. |
 | Background Jobs | Payments | Propuesta: revisar resultados desconocidos, sin generar nuevos cobros ciegos. | Caso de uso interno de conciliación; sujeto al diseño detallado. |
-| Catalog y Hotels | Almacenamiento multimedia | Almacenan o retiran imágenes mediante un contrato común; validación funcional y permisos permanecen en el módulo consumidor. | IObjectStorage; implementación en Infrastructure. |
+| Catalog, Hotels y Mobility | Almacenamiento multimedia | Almacenan o retiran imágenes mediante un contrato común; validación funcional y permisos permanecen en el módulo consumidor. | `IMediaStorage`; implementación `S3MediaStorage` (AWS) / `LocalSandboxMediaStorage` (local) en Infrastructure. |
 | Módulos con escritura | Persistencia compartida | Sus repositorios utilizan contexto y conexión scoped; IUnitOfWork delimita transacciones entre participantes. | Contratos internos e implementación EF Core; sin HTTP interno. |
 | Reports | Puertos/proyecciones de lectura | Obtiene datos acordados de reservas, pagos y otros módulos para calcular indicadores y exportar. | IReportsReadStore; lectura sin modificar datos ajenos. |
 
@@ -83,17 +83,17 @@ Reports constituye una excepción explícita de lectura mediante proyecciones ac
 
 | Componente | Destino | Descripción | Protocolo | Patrón aplicado |
 |---|---|---|---|---|
-| Repositorios y persistencia compartida | PostgreSQL / Supabase | Persiste datos bajo la propiedad de cada módulo, restricciones, eventos procesados y auditoría. Coordina cambios atómicos entre participantes. | PostgreSQL sobre TCP con TLS; EF Core/Npgsql. | Repository y Unit of Work. |
-| Reports y lectores específicos | PostgreSQL / Supabase | Ejecuta proyecciones de lectura autorizadas y paginadas; no utiliza los reportes para modificar el negocio. | PostgreSQL sobre TLS. | CQRS / puertos de lectura. |
+| Repositorios y persistencia compartida | PostgreSQL 16 / Amazon RDS | Persiste datos bajo la propiedad de cada módulo, restricciones, eventos procesados y auditoría. Coordina cambios atómicos entre participantes. | PostgreSQL sobre TCP con TLS; EF Core/Npgsql. | Repository y Unit of Work. |
+| Reports y lectores específicos | PostgreSQL 16 / Amazon RDS | Ejecuta proyecciones de lectura autorizadas y paginadas; no utiliza los reportes para modificar el negocio. | PostgreSQL sobre TLS. | CQRS / puertos de lectura. |
 | Identity | Google | Valida la autenticación externa mediante integración OAuth/OIDC; la cuenta local y tokens propios siguen bajo DMGOTRAVEL. | HTTPS / OAuth 2.0 y OpenID Connect. | Adapter. |
 | Payments | Culqi | Solicita pagos y consulta resultados conforme al flujo acordado. | HTTPS / API del proveedor. | Adapter. |
 | API REST → Payments | Culqi como origen de eventos | El proveedor llama al endpoint de Webhooks; API REST entrega el evento a Payments para autenticidad y procesamiento idempotente. | Culqi → API: HTTPS / Webhook; despacho interno en proceso. | Adapter e Idempotent Consumer propuesto. |
 | Notifications | Resend | Envía confirmaciones cuyo pago ya fue validado; registra resultados y recupera fallos. | HTTPS / API del proveedor. | Adapter; intención persistente tipo Transactional Outbox propuesta. |
-| Almacenamiento multimedia | Cloudflare R2 | Guarda, recupera y elimina objetos solicitados por Catalog y Hotels. | HTTPS / API compatible con S3. | Adapter. |
+| Almacenamiento multimedia | Amazon S3 (privado, IAM) | Guarda, recupera y elimina objetos solicitados por Catalog, Hotels y Mobility. | HTTPS / AWS SDK (`S3MediaStorage`). | Adapter. |
 
-Las llamadas externas no se ejecutan dentro de la transacción de inventario. Un rollback PostgreSQL no deshace un envío de correo, una carga R2 ni un cobro Culqi. La entrega externa exactamente una vez no se presume: una respuesta perdida requiere deduplicación compatible con el proveedor o conciliación.
+Las llamadas externas no se ejecutan dentro de la transacción de inventario. Un rollback PostgreSQL no deshace un envío de correo, una carga en S3 ni un cobro Culqi. La entrega externa exactamente una vez no se presume: una respuesta perdida requiere deduplicación compatible con el proveedor o conciliación.
 
-Hangfire requiere almacenamiento persistente para sus trabajos. Se propone un almacenamiento compatible con PostgreSQL; proveedor, esquema y configuración deben cerrarse en el diseño técnico. No se introduce Redis, un broker distribuido, ERP, courier ni una API hotelera inexistente en el alcance actual.
+Los trabajos en segundo plano (`BackgroundService`) operan sobre las tablas *Transactional Outbox* de PostgreSQL en modo `InProcess` en AWS v1 (`ADR-018`, `ADR-020`). Redis (ElastiCache) y RabbitMQ (Amazon MQ) quedan como componentes evolutivos preparados en el código (`ADR-018`, `ADR-019`) sin requerirse en la primera versión AWS.
 
 El navegador participa en la autenticación Google y puede participar en la captura/tokenización oficial de Culqi según el checkout que se defina. Estas interacciones externas a la API se explican en el nivel 2; nunca exponen secretos del backend ni autorizan al navegador a confirmar por sí mismo una reserva.
 
@@ -103,13 +103,13 @@ El navegador participa en la autenticación Google y puede participar en la capt
 
 | # | Regla | Motivo |
 |---|---|---|
-| 1 | Todos los componentes de la API, incluido Hangfire, se despliegan como un único backend. | Los módulos no son microservicios ni requieren llamadas HTTP internas. |
+| 1 | Todos los componentes de la API, incluidos los workers en segundo plano (`BackgroundService`), se despliegan como un único backend (contenedor Docker en EC2). | Los módulos no son microservicios ni requieren llamadas HTTP internas. |
 | 2 | Un módulo utiliza otro mediante contratos públicos de Application. | Mantiene límites funcionales y evita dependencia de implementaciones, repositorios o entidades internas ajenas. |
 | 3 | Cada módulo controla las escrituras sobre sus datos. | Un contexto compartido no autoriza a modificar tablas ajenas; la colaboración ocurre mediante el módulo propietario. |
 | 4 | Reports utiliza proyecciones de lectura explícitas y acordadas sobre varios módulos. | Permite indicadores transversales sin conceder escrituras ni acceso indiscriminado a datos internos. |
 | 5 | Una operación compuesta utiliza contexto y transacción compartidos, con un único commit. | Impide retenciones parciales y mantiene consistencia entre reserva, tour y alojamiento. |
 | 6 | El inventario se protege con bloqueos o actualizaciones condicionales y restricciones de base de datos. | Consultar disponibilidad antes de guardar no evita sobreventa por concurrencia. |
-| 7 | Cada integración tiene una implementación técnica centralizada. | Culqi pertenece a Payments; Resend a Notifications; Google a Identity; R2 es un adaptador compartido por Catalog y Hotels. |
+| 7 | Cada integración tiene una implementación técnica centralizada. | Culqi pertenece a Payments; Resend a Notifications; Google a Identity; Amazon S3 (`S3MediaStorage`) es un adaptador compartido por Catalog, Hotels y Mobility. |
 | 8 | Cada módulo sigue Clean Architecture. | Presentation depende de Application; Application de Domain; Infrastructure de Application y Domain. Las reglas no dependen de ORM o SDK. |
 | 9 | Los jobs invocan los mismos casos de uso y preservan idempotencia. | Evita reglas duplicadas y doble liberación o confirmación por reintentos. |
 | 10 | La notificación posterior al pago conserva una intención persistida y única. | Evita depender exclusivamente de un evento en memoria que se pierda al reiniciar el proceso. Es una propuesta de implementación para RF09 y RN-16. |

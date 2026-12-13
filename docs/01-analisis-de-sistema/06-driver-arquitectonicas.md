@@ -30,7 +30,7 @@ DMGOTRAVEL debe:
 | **DA03** | Proteger identidad y datos de clientes. | AC04, AC05 | Identity, JWT, RBAC, aislamiento por usuario, HTTPS y políticas de seguridad. |
 | **DA04** | Procesar pagos externos de forma segura. | RC14 | Integración desacoplada, idempotencia, Webhooks y trazabilidad de pagos. |
 | **DA05** | Evitar sobreventa. | AC07 | PostgreSQL, transacciones y estrategia explícita de concurrencia. |
-| **DA06** | Automatizar vencimiento de reservas. | RC17 | Hangfire y trabajos idempotentes. |
+| **DA06** | Automatizar vencimiento de reservas. | RC17 | Workers `BackgroundService` + PostgreSQL Outbox (`InProcess` en AWS v1; RabbitMQ evolutivo) y trabajos idempotentes. |
 | **DA07** | Enviar notificaciones sin bloquear la operación principal. | RC15 | Servicio de correo desacoplado e intentos persistidos. |
 | **DA08** | Conservar historial. | RN, AC09 | Snapshots de precio, borrado lógico y auditoría. |
 | **DA09** | Mantener el sistema modificable y testeable. | AC06, AC11 | Clean Architecture, módulos, interfaces y CQRS. |
@@ -109,14 +109,14 @@ La API no debe utilizar un botón administrativo como mecanismo normal de confir
 
 ## DA06 — Automatización
 
-El vencimiento se ejecutará con Hangfire.
+El vencimiento se ejecutará mediante `ReservationExpiryWorker` (`BackgroundService` + PostgreSQL Outbox, `ADR-018`).
 
 ```text
 Reserva pending
       |
       | plazo vencido
       v
-Hangfire
+ReservationExpiryWorker (BackgroundService)
       |
       v
 cancelled
@@ -193,7 +193,7 @@ Un API Gateway independiente no es un driver de la primera versión porque:
 
 - existe un único backend monolítico;
 - ASP.NET Core ya gestiona routing, CORS, rate limiting, autenticación y logging;
-- Cloudflare ya cubre WAF, DDoS, TLS y políticas perimetrales;
+- Amazon CloudFront + AWS WAF + ALB ya cubren WAF, DDoS, TLS y políticas perimetrales (`ADR-020`);
 - añadir un Gateway introduciría una nueva capa operativa con beneficios limitados en el escenario actual.
 
 Se considerará como evolución si aparecen múltiples APIs, BFF, microservicios o necesidades avanzadas de routing.

@@ -25,7 +25,7 @@ La lógica del negocio se distribuye entre Domain (invariantes) y Application (c
 | Audit | Trazabilidad de operaciones | RF15, RF23 | RN-28–RN-30 |
 | Background Jobs | Ejecutar vencimientos y reintentos recuperables; delegar reglas a Application. | RF09, RF21, RF22 | RN-16, RN-20–RN-22 |
 
-R2 es un adaptador compartido usado por Catalog y Hotels; no se introduce un módulo de negocio independiente para almacenar archivos. La coordinación entre módulos ocurre dentro del mismo proceso y una base PostgreSQL, sin llamadas HTTP internas.
+Amazon S3 (`S3MediaStorage` sobre `IMediaStorage`, `ADR-020`) es un adaptador compartido usado por Catalog, Hotels y Mobility; no se introduce un módulo de negocio independiente para almacenar archivos. La coordinación entre módulos ocurre dentro del mismo proceso y una base PostgreSQL, sin llamadas HTTP internas.
 
 ## 2. Estructura de carpetas
 
@@ -72,7 +72,7 @@ src/
 │   │   ├── ICurrentUser.cs                      # Identidad del actor autenticado
 │   │   ├── IClock.cs                            # Proveedor de tiempo controlable
 │   │   ├── IUnitOfWork.cs                       # Transacción local compartida
-│   │   ├── IObjectStorage.cs                    # Abstracción para guardado de archivos
+│   │   ├── IMediaStorage.cs                     # Abstracción para guardado de archivos (S3 / Local)
 │   │   └── Behaviors/                           # Comportamientos de validación de MediatR
 │   └── Modules/
 │       ├── Identity/
@@ -181,7 +181,7 @@ src/
 │
 ├── DMGoTravel.Infrastructure/
 │   ├── Storage/
-│   │   └── R2ObjectStorage.cs                   # Implementación compartida Cloudflare R2
+│   │   └── S3MediaStorage.cs                    # Implementación compartida Amazon S3 (IAM, ADR-020)
 │   ├── Persistence/
 │   │   ├── AppDbContext.cs                      # Único DbContext transaccional PostgreSQL
 │   │   ├── EfUnitOfWork.cs                      # Transacciones ACID entre módulos
@@ -263,7 +263,7 @@ src/
 │           └── AdminAuditController.cs          # Búsqueda y visualización de trazas
 │
 └── DMGoTravel.Api/
-    ├── appsettings.json                         # Configuraciones (Hangfire, R2, JWT, Culqi)
+    ├── appsettings.json                         # Configuraciones (Media/S3Media, Outbox, JWT, Culqi)
     └── Program.cs                               # Host, raíz de composición, registro de módulos 
 ```
 
@@ -278,10 +278,10 @@ Cada ruta de la siguiente tabla es relativa a `src/`. Los módulos mantienen el 
 | `DMGoTravel.Application/Modules/{Modulo}/Commands/{Caso}/` | Command, Handler y Validator por operación de escritura. |
 | `DMGoTravel.Application/Modules/{Modulo}/Queries/{Caso}/` | Query, Handler y DTOs de lectura. |
 | `DMGoTravel.Application/Modules/{Modulo}/Contracts/` | Puertos públicos y contratos de persistencia del módulo. |
-| `DMGoTravel.Application/Common/` | ICurrentUser, IClock, IUnitOfWork, IObjectStorage y comportamientos de validación. |
+| `DMGoTravel.Application/Common/` | ICurrentUser, IClock, IUnitOfWork, IMediaStorage y comportamientos de validación. |
 | `DMGoTravel.Infrastructure/Modules/{Modulo}/` | Repositorios y adaptadores de cada módulo. |
 | `DMGoTravel.Infrastructure/Persistence/` | AppDbContext, EfUnitOfWork, migraciones y configuraciones EF por módulo. |
-| `DMGoTravel.Infrastructure/Storage/` | R2ObjectStorage y configuración técnica. |
+| `DMGoTravel.Infrastructure/Integrations/` | `S3MediaStorage` (`LocalSandboxMediaStorage` en local) y configuración técnica AWS S3 (`ADR-020`). |
 | `DMGoTravel.Infrastructure/BackgroundJobs/` | ExpireReservationsJob, DispatchNotificationsJob y ReconcilePaymentsJob. |
 | `DMGoTravel.Presentation/Modules/{Modulo}/` | Controllers, requests, respuestas y metadatos HTTP. |
 | `DMGoTravel.Presentation/Common/` | ProblemDetails, usuario HTTP y políticas de autorización. |
@@ -420,7 +420,7 @@ Cada ruta de la siguiente tabla es relativa a `src/`. Los módulos mantienen el 
 | `IClock.cs` | Proveer tiempo controlable para vencimiento y pruebas. | Implementación SystemClock |
 | `ICurrentUser.cs` | Identidad y permisos del actor validado. | Adaptador HTTP o actor explícito de sistema |
 | `IUnitOfWork.cs` | Transacción local compartida. | EfUnitOfWork |
-| `IObjectStorage.cs` | Guardar/eliminar objetos sin exponer R2 al negocio. | R2ObjectStorage |
+| `IMediaStorage.cs` | Guardar/eliminar objetos sin exponer Amazon S3 al negocio. | `S3MediaStorage` (AWS) / `LocalSandboxMediaStorage` (local) |
 
 Los jobs no contienen una copia de las reglas. Cada ejecución crea un scope propio. Un lote no debe mantener bloqueadas todas las reservas durante llamadas externas. Los tiempos de vencimiento, frecuencia y límites de reintento son configurables; no se inventan valores de negocio.
 
@@ -447,7 +447,7 @@ Ningún módulo modifica directamente tablas ajenas. Los adaptadores de una oper
 |---|---|---|---|
 | Domain | Entidades, objetos de valor, invariantes y transiciones. | Primitivas del dominio / biblioteca base. | Application, Infrastructure, HTTP, EF o SDK. |
 | Application | Casos de uso, autorización, DTOs y puertos. | Domain, MediatR, FluentValidation y contratos públicos internos. | Infrastructure, Presentation, DbContext o SDK de proveedores. |
-| Infrastructure | EF Core, Identity, Culqi, Resend, R2 y Hangfire. | Application y Domain. | Controllers. |
+| Infrastructure | EF Core, Identity, Culqi, Resend, Amazon S3 (`S3MediaStorage`) y workers `BackgroundService` + Outbox. | Application y Domain. | Controllers. |
 | Presentation | API REST, JWT, políticas HTTP y errores. | Application y ASP.NET Core. | Repositorios concretos, DbContext, reglas duplicadas. |
 | Api / composición | Conectar implementaciones y configurar el host. | Puntos de registro de todas las capas. | No contiene reglas del negocio. |
 
@@ -518,8 +518,8 @@ No existe un endpoint genérico que acepte cualquier `status`. Cada transición 
 1. Admin crea o modifica ofertas/salidas y hoteles/tipos/tarifas/inventario mediante Commands específicos.
 2. Domain valida relaciones, cantidades y estados; Infrastructure protege ajustes concurrentes del inventario.
 3. La operación guarda cambios y auditoría en una transacción local.
-4. Para imágenes, Application valida permisos, tipo, tamaño y destino, y usa IObjectStorage. Los límites concretos son configuración pendiente.
-5. La carga R2 no es parte de la transacción SQL: se propone cargar temporalmente, registrar metadatos y publicar la referencia; si falla el registro, se limpia el objeto huérfano mediante un proceso recuperable. La eliminación retira referencias y programa limpieza, evitando borrar objetos aún referenciados.
+4. Para imágenes, Application valida permisos, tipo (*magic bytes* JPG/PNG/WebP), tamaño (`≤ 5 MB`) y destino, y usa `IMediaStorage`.
+5. La carga en Amazon S3 no es parte de la transacción SQL: se carga al bucket privado, se registran metadatos y se publica la referencia; si falla el registro, se limpia el objeto huérfano mediante un proceso recuperable. La eliminación retira referencias y programa limpieza, evitando borrar objetos aún referenciados.
 6. Consultas públicas filtran activos/no eliminados, proyectan DTOs y paginan. La disponibilidad mostrada es orientativa: se revalida transaccionalmente al reservar.
 
 ### 5.3 Crear reserva simple o compuesta
@@ -582,7 +582,7 @@ Las consultas del cliente incluyen siempre filtro por propietario obtenido de la
 | RF20 | ManageRoomType / SetNightRate / AdjustRoomInventory | Admin; no reducir inventario bajo compromisos. |
 | RF21–RF22 | ExpirePendingReservations / CancelMyPendingReservation | Idempotencia y liberación única frente a concurrencia. |
 | RF23 | AppendAuditEntry | Actor, acción, entidad, identificador, fecha y cambios relevantes. |
-| RF24 | UploadOfferMedia / UploadHotelMedia | R2 y recuperación de fallos de registro de metadatos. |
+| RF24 | UploadOfferMedia / UploadHotelMedia | Amazon S3 (`S3MediaStorage`) y recuperación de fallos de registro de metadatos. |
 
 Las pruebas de cupos, habitaciones, idempotencia y rollback deben usar PostgreSQL real. Los dobles de repositorio no demuestran garantías de concurrencia. Los requisitos pendientes de diseño detallado del repositorio siguen pendientes: tokens, recuperación/verificación de cuenta, contrato Culqi, devolución, formato de comprobante y detalles de inventario. Este documento propone límites y casos de uso sin presentar esas políticas como aprobadas.
 
@@ -809,7 +809,7 @@ services.AddScoped<ITourReservationPort, TourReservationAdapter>();
 services.AddScoped<IHotelReservationPort, HotelReservationAdapter>();
 services.AddScoped<IPaymentGateway, CulqiPaymentGateway>();
 services.AddScoped<IEmailService, ResendEmailService>();
-services.AddScoped<IObjectStorage, R2ObjectStorage>();
+services.AddScoped<IMediaStorage, S3MediaStorage>(); // Media:Provider=S3 en AWS (LocalSandboxMediaStorage en desarrollo)
 ```
 
 `AppDbContext` se registra una vez por scope. Cada ejecución de Hangfire crea su propio scope. `AddApplication` registra MediatR, validadores y comportamientos comunes; `AddPresentation` configura Controllers, OpenAPI y el adaptador de usuario HTTP. El host configura JWT, autorización, CORS y middleware según los contratos de seguridad acordados.
@@ -920,8 +920,8 @@ Un callback malformado o no auténtico no se convierte en `evidence`. La verific
 | Módulo | Patrón de implementación | Frontera de presentación |
 |---|---|---|
 | Identity | Adapter hacia ASP.NET Core Identity/Google; separar User de objetos dependientes del framework. | AuthController público limitado; ProfileController autenticado; AdminClientsController admin. |
-| Catalog | Repositorio y adaptador transaccional de cupos; R2 para objetos. | Lecturas públicas y escritura admin. |
-| Hotels | Repositorio e inventario por noche protegido; R2 compartido. | Lecturas públicas y escritura admin. |
+| Catalog | Repositorio y adaptador transaccional de cupos; Amazon S3 (`S3MediaStorage`) para objetos. | Lecturas públicas y escritura admin. |
+| Hotels | Repositorio e inventario por noche protegido; Amazon S3 compartido. | Lecturas públicas y escritura admin. |
 | Reservations | Repository + Unit of Work; Commands por transición. | Propiedad client y operaciones admin separadas. |
 | Payments | Adapter Culqi y recibos idempotentes. | Inicio client con propiedad; Webhook autenticado por mecanismo del proveedor, no por JWT client. |
 | Notifications | Adapter Resend y cola persistente de intenciones. | Casos internos / jobs, sin endpoint público arbitrario. |
@@ -932,7 +932,7 @@ Para todos los Controllers: convertir request a Command/Query, invocar ISender y
 
 ### 6.9 Composición completa y criterios de implementación
 
-La raíz registra los servicios de **Identity, Catalog, Hotels, Reservations, Payments, Notifications, Reports y Audit**, además de almacenamiento y jobs. Los repositorios y adaptadores transaccionales comparten el mismo AppDbContext scoped. Las implementaciones de IIdentityService, ITokenService, IPaymentGateway, IEmailService e IObjectStorage se resuelven mediante DI. El registro de un servicio no ejecuta operaciones de negocio.
+La raíz registra los servicios de **Identity, Catalog, Hotels, Reservations, Payments, Notifications, Reports y Audit**, además de almacenamiento y workers. Los repositorios y adaptadores transaccionales comparten el mismo AppDbContext scoped. Las implementaciones de IIdentityService, ITokenService, IPaymentGateway, IEmailSender e `IMediaStorage` (`S3MediaStorage` / `LocalSandboxMediaStorage`) se resuelven mediante DI. El registro de un servicio no ejecuta operaciones de negocio.
 
 La solución continúa siendo un backend desplegable único. No se introducen microservicios, Redis, RabbitMQ, Kafka o API Gateway independiente. Las decisiones de separación física o nuevos proveedores requieren ADR.
 

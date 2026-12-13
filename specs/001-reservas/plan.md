@@ -18,7 +18,7 @@ Implements the complete customer reservation lifecycle inside the DMGOTRAVEL ASP
 
 **Testing**: xUnit v3 (`DMGoTravel.Domain.Tests`, `DMGoTravel.ArchitectureTests`, `DMGoTravel.Api.IntegrationTests`), Vitest 5.1, Playwright 1.65, Grafana k6 (`tests/k6/reservations-ac01-ac07.js`)
 
-**Target Platform**: Linux Docker container (Render) + Web SPA (Vercel) behind Cloudflare
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront + AWS WAF, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith REST API + React SPA)
 

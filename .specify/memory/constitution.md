@@ -1,5 +1,17 @@
 <!--
 Sync Impact Report
+- Version change: 1.1.0 -> 1.2.0 (MINOR: replaces the target cloud topology Vercel/Render/Supabase/Cloudflare with AWS sa-east-1 per ADR-020; all 7 NON-NEGOTIABLE core principles preserved unchanged)
+- Modified principles:
+  - None (principles I-VII unchanged; Redis/RabbitMQ remain authorized but run as evolutionary components, v1 AWS uses Memory/InProcess providers)
+- Modified sections:
+  - Technical & Operational Constraints: Persistence (Supabase -> Amazon RDS PostgreSQL 16), External Integrations (Cloudflare R2 -> Amazon S3 via S3MediaStorage), Target Cloud Topology (AWS), Secrets Management (AWS Secrets Manager + GitHub OIDC), new Deployment & Delivery constraint
+- Templates requiring updates:
+  - .specify/templates/*.md: ✅ aligned (no principle changes)
+- Follow-up TODOs:
+  - ADR-020 recorded in docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md (done 2026-12-10)
+  - Implement specs/015-aws-deployment
+
+Previous report (1.0.0 -> 1.1.0):
 - Version change: 1.0.0 -> 1.1.0 (MINOR: authorizes Redis distributed cache and RabbitMQ message broker as infrastructure capabilities within the Modular Monolith while preserving all 7 NON-NEGOTIABLE core principles)
 - Modified principles:
   - III. Transactional Concurrency & Zero Overselling (expanded caching rule from IMemoryCache-only to Redis distributed cache + local fallback strictly for descriptive public reads, preserving RP06)
@@ -180,7 +192,8 @@ regressions across sprints.
 - **Frontend Runtime & Stack**: React 19, TypeScript 5.8, Vite 6, React Router 7, Tailwind CSS 4
   in `frontend-peru-premium/`, consuming `/api/v1` exclusively over HTTPS/JSON (`RC01`, `RC02`,
   `RC06`, `RP07`).
-- **Persistence & Migrations**: PostgreSQL 16 (Supabase target for production), versioned EF Core
+- **Persistence & Migrations**: PostgreSQL 16 (Amazon RDS in private subnets, encrypted with KMS,
+  `SSL Mode=Require`, per `ADR-020`), versioned EF Core
   migrations in `src/DMGoTravel.Infrastructure/Persistence/Migrations/` (`RC09`–`RC11`,
   `RP01`–`RP08`). Data Protection keys persist to PostgreSQL outside Development.
 - **Distributed Caching (Authorized by Constitution v1.1.0 / `ADR-019`)**: Redis 7+
@@ -198,13 +211,20 @@ regressions across sprints.
   `RC12`–`RC13` with stateless SPA authentication.
 - **External Integrations**: Culqi HTTP gateway (cards/Yape + refunds + HMAC webhooks), Resend
   HTTP email sender (Svix webhooks), Google OAuth 2.0 / OIDC PKCE, and `IMediaStorage`
-  (`LocalSandboxMediaStorage` locally; Cloudflare R2 bucket configuration for cloud deployment).
-- **Target Cloud Topology**: Cloudflare DNS (DNS Only) → Vercel (Frontend SPA); Cloudflare
-  Proxy/WAF → Render Docker container (Backend API) → Supabase PostgreSQL + Redis + RabbitMQ +
-  Cloudflare R2 (`RC18`–`RC21`). No microservices, Kafka, Kubernetes, or separate API Gateway
-  without a formal ADR.
-- **Secrets Management**: Zero real secrets in version control (`RS02`); environment variables
-  (including `Redis__ConnectionString` and `RabbitMq__ConnectionString` / credentials) and
+  (`LocalSandboxMediaStorage` locally; `S3MediaStorage` over a private Amazon S3 bucket with IAM
+  instance-role credentials in AWS, per `ADR-020`).
+- **Target Cloud Topology (`ADR-020`)**: AWS `sa-east-1`. Route 53 → CloudFront + AWS WAF →
+  (a) private S3 frontend bucket via OAC and (b) `/api/*` + `/health` to an HTTPS Application Load
+  Balancer → a single EC2 instance running the monolith Docker container on port 8080 → RDS
+  PostgreSQL 16 (private), S3 media (private), Secrets Manager, CloudWatch. Redis and RabbitMQ are
+  evolutionary components (v1: `Caching:Provider=Memory`, `Messaging:Provider=InProcess`). No
+  microservices, Kafka, Kubernetes/ECS/EKS, or separate API Gateway without a formal ADR.
+- **Deployment & Delivery (`ADR-020`)**: GitHub Actions authenticates to AWS exclusively via OIDC;
+  images are pushed to Amazon ECR tagged with the immutable commit SHA and rolled out to EC2 via AWS
+  Systems Manager Run Command (no public SSH). Infrastructure is defined as code in `infra/terraform/`.
+- **Secrets Management**: Zero real secrets in version control, Docker images, or GitHub variables
+  (`RS02`); in AWS, runtime secrets live in AWS Secrets Manager and are injected as environment
+  variables at container start; locally, environment variables and
   `appsettings.Local.json` (ignored) supply credentials, with mandatory startup guards for
   webhook secrets outside Development.
 
@@ -226,7 +246,7 @@ regressions across sprints.
      remains synchronized with implemented Minimal API routes and `ProblemDetails` responses.
 4. **Architectural Change Discipline**: Any change affecting core constraints (database engine,
    payment provider, modular monolith boundary, API Gateway introduction, auth strategy,
-   messaging broker, or distributed cache) MUST record a new ADR in
+   messaging broker, distributed cache, or cloud hosting topology) MUST record a new ADR in
    `docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md` and amend this constitution
    before implementation.
 
@@ -243,4 +263,4 @@ regressions across sprints.
 - Runtime development guidance and active feature pointers are maintained in `AGENTS.md`,
   `specs/README.md`, and `.specify/feature.json`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-10-19 | **Last Amended**: 2026-12-06
+**Version**: 1.2.0 | **Ratified**: 2026-10-19 | **Last Amended**: 2026-12-10

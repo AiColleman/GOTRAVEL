@@ -1,10 +1,14 @@
-# 11. Arquitectura de despliegue
+# 11. Arquitectura de despliegue (AWS · sa-east-1)
 
 ## Propósito
 
-Definir cómo se desplegarán los componentes de **DMGOTRAVEL** en la primera versión de producción.
+Definir cómo se despliegan los componentes de **DMGOTRAVEL** en producción sobre **Amazon Web Services**, región **`sa-east-1` (São Paulo)**, según la decisión [ADR-020](../01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y la especificación [`specs/015-aws-deployment`](../../specs/015-aws-deployment/spec.md).
 
-La arquitectura mantiene un único backend de negocio basado en ASP.NET Core y diferencia claramente el flujo del frontend del flujo de la API.
+La arquitectura mantiene **un único backend de negocio** (Monolito Modular ASP.NET Core 10 con Clean Architecture) y separa el flujo de archivos estáticos del frontend del flujo de la API, ambos detrás de un único punto de entrada: **CloudFront + AWS WAF**.
+
+> Historial: la topología anterior (Cloudflare DNS → Vercel / Cloudflare Proxy → Render → Supabase + R2) queda reemplazada por ADR-020. Ver ADR-004, ADR-006, ADR-012, ADR-013 y ADR-014 (*Superseded*).
+
+![Diagrama de despliegue AWS](../../img/DMGOTRAVEL-despliegue-aws.jpg)
 
 ---
 
@@ -12,384 +16,291 @@ La arquitectura mantiene un único backend de negocio basado en ASP.NET Core y d
 
 ```mermaid
 flowchart TB
+    USER["Usuarios<br/>Navegador web"]
+    R53["Amazon Route 53<br/>DNS del dominio"]
+    CF["Amazon CloudFront + AWS WAF<br/>CDN · HTTPS · reglas de seguridad"]
 
-    USER["👤 Usuario"]
+    USER -->|DNS| R53
+    USER -->|HTTPS| CF
 
-    subgraph FRONT["Frontend"]
-        DNS["Cloudflare DNS<br/>DNS Only"]
-        VERCEL["Vercel<br/>Edge / CDN / Hosting"]
-        REACT["React + TypeScript<br/>Vite"]
-
-        DNS --> VERCEL
-        VERCEL --> REACT
+    subgraph REGION["Región AWS sa-east-1"]
+        subgraph VPC["VPC 10.20.0.0/16 · 2 AZ (A / B)"]
+            subgraph PUB["Subredes públicas"]
+                ALB["Application Load Balancer<br/>HTTPS · health checks"]
+                NAT["NAT Gateway"]
+            end
+            subgraph PRIV_APP["Subredes privadas de aplicación"]
+                EC2["Amazon EC2<br/>Docker · ASP.NET Core 10<br/>Monolito modular · :8080"]
+            end
+            subgraph PRIV_DATA["Subredes privadas de datos"]
+                RDS[("Amazon RDS<br/>PostgreSQL 16 · cifrado KMS")]
+            end
+        end
+        S3F[("S3 · Frontend<br/>React 19 · Vite · privado (OAC)")]
+        S3M[("S3 · Multimedia<br/>privado · acceso IAM")]
+        SM["Secrets Manager"]
+        CW["CloudWatch<br/>Logs · métricas · alarmas"]
+        ECR["Amazon ECR<br/>imágenes por commit SHA"]
+        SSM["AWS Systems Manager<br/>Run Command / Session Manager"]
     end
 
-    subgraph EDGE["Perímetro de API"]
-        CF["Cloudflare Proxy<br/>WAF / TLS / DDoS"]
-    end
+    GHA["GitHub Actions<br/>CI · OIDC"]
 
-    subgraph APP["Backend"]
-        RENDER["Render"]
-        API["ASP.NET Core REST API<br/>Monolito Modular"]
+    CF -->|"default /*"| S3F
+    CF -->|"/api/* · /health · /openapi/* · /swagger*"| ALB
+    ALB -->|"HTTP :8080 (SG)"| EC2
+    EC2 -->|"TCP 5432 TLS"| RDS
+    EC2 -->|"AWS SDK · S3MediaStorage"| S3M
+    EC2 -->|"IAM role"| SM
+    EC2 -->|"logs / métricas"| CW
+    EC2 -->|"salida a Culqi / Resend / Google"| NAT
 
-        RENDER --> API
-    end
-
-    subgraph DATA["Persistencia y archivos"]
-        SUPABASE[("Supabase<br/>PostgreSQL")]
-        R2[("Cloudflare R2")]
-    end
-
-    subgraph EXT["Servicios externos"]
-        CULQI["Culqi"]
-        RESEND["Resend"]
-        GOOGLE["Google OAuth 2.0<br/>OpenID Connect"]
-    end
-
-    USER --> DNS
-    REACT --> CF
-    CF --> RENDER
-
-    API --> SUPABASE
-    API --> R2
-    API <--> CULQI
-    API --> RESEND
-    API <--> GOOGLE
+    GHA -->|"push imagen"| ECR
+    GHA -->|"s3 sync + invalidación"| S3F
+    GHA -->|"send-command"| SSM
+    SSM -->|"actualizar contenedor"| EC2
+    EC2 -->|"docker pull"| ECR
 ```
 
 ---
 
-# 2. Dominios
+# 2. Dominios y enrutamiento
 
-## 2.1 Frontend
+Un único dominio público sirve frontend y API (*same-origin*):
 
-```text
-dmgotravel.com
-www.dmgotravel.com
-    -> Cloudflare DNS
-    -> Vercel
-    -> React + TypeScript
-```
+| Host | Registro Route 53 | Destino |
+|---|---|---|
+| `dmgotravel.com` | A/AAAA Alias | Distribución CloudFront |
+| `www.dmgotravel.com` | A/AAAA Alias | Distribución CloudFront (redirección a apex mediante CloudFront Function) |
+| `origin-api.dmgotravel.com` | A Alias | ALB (solo para que CloudFront valide el certificado TLS del origen; el ALB rechaza tráfico que no venga de CloudFront) |
 
-Cloudflare se utilizará como proveedor DNS y Vercel proporcionará hosting y Edge/CDN del frontend.
+Comportamientos (*behaviors*) de CloudFront:
 
----
+| Patrón | Origen | Caché | Notas |
+|---|---|---|---|
+| `/api/*` | ALB (HTTPS) | `CachingDisabled` | Origin request policy `AllViewerExceptHostHeader` (reenvía cookies, query strings, `Authorization`, `Idempotency-Key`, firmas de webhooks). Métodos: todos. |
+| `/health` | ALB | `CachingDisabled` | Usado por monitoreo externo y frontend. |
+| `/openapi/*`, `/swagger*` | ALB | `CachingDisabled` | Puede restringirse por WAF en producción. |
+| `/assets/*` | S3 frontend (OAC) | `CachingOptimized` | Archivos con hash de Vite → `Cache-Control: public, max-age=31536000, immutable`. |
+| `/*` (default) | S3 frontend (OAC) | `CachingOptimized` | CloudFront Function *viewer-request* reescribe rutas del SPA sin extensión a `/index.html`. |
 
-## 2.2 API
+> [!IMPORTANT]
+> El *fallback* del SPA se hace con una **CloudFront Function asociada solo al comportamiento por defecto**, no con *custom error responses* 403/404 a nivel de distribución, porque estas también reescribirían los `404`/`403` `ProblemDetails` de la API.
 
-```text
-api.dmgotravel.com
-    -> Cloudflare Proxy/WAF
-    -> Render
-    -> ASP.NET Core REST API
-```
+Consecuencias del modelo *same-origin*:
 
-La API constituye la capa Presentation del mismo Monolito Modular.
-
----
-
-# 3. Cloudflare
-
-Cloudflare tendrá dos usos claramente diferenciados.
-
-## 3.1 Frontend
-
-Para:
-
-```text
-dmgotravel.com
-www.dmgotravel.com
-```
-
-Cloudflare administrará DNS.
-
-Configuración conceptual:
-
-```text
-Cloudflare DNS
-    |
-DNS Only
-    |
-Vercel
-```
-
-No se añadirá inicialmente un proxy Cloudflare delante de Vercel.
+- `VITE_API_BASE_URL` queda vacío en el build de producción (el SPA llama a `/api/v1/...` relativo).
+- `Cors__AllowedOrigins__0=https://dmgotravel.com` (CORS prácticamente no interviene).
+- `AuthCookies__SameSite=Lax` (ya no se requiere `SameSite=None` cross-site como con Vercel → Render).
 
 ---
 
-## 3.2 API
+# 3. Red (VPC)
 
-Para:
+| Elemento | Valor |
+|---|---|
+| CIDR VPC | `10.20.0.0/16` |
+| AZ | `sa-east-1a` (A), `sa-east-1b` (B) |
+| Subredes públicas | `10.20.0.0/24` (A), `10.20.1.0/24` (B) → ALB, NAT Gateway |
+| Subredes privadas de aplicación | `10.20.10.0/24` (A), `10.20.11.0/24` (B) → EC2 |
+| Subredes privadas de datos | `10.20.20.0/24` (A), `10.20.21.0/24` (B) → RDS (DB subnet group) |
+| Salida a Internet | 1 NAT Gateway en AZ A (Culqi, Resend, Google, ECR, SSM, Secrets Manager) |
+| VPC endpoints | Gateway endpoint S3 (gratuito; tráfico a buckets de multimedia y capas ECR sin NAT) |
 
-```text
-api.dmgotravel.com
-```
+## Security Groups (por origen)
 
-Cloudflare actuará como proxy y capa perimetral.
+| SG | Entrada | Salida |
+|---|---|---|
+| `sg-alb` | 443/TCP solo desde la *managed prefix list* `com.amazonaws.global.cloudfront.origin-facing` | 8080/TCP → `sg-ec2` |
+| `sg-ec2` | 8080/TCP solo desde `sg-alb`. **Sin puerto 22.** | 443/TCP → 0.0.0.0/0 (vía NAT); 5432/TCP → `sg-rds` |
+| `sg-rds` | 5432/TCP solo desde `sg-ec2` | — |
 
-Responsabilidades:
-
-- DNS;
-- proxy HTTP/HTTPS;
-- TLS;
-- WAF;
-- mitigación DDoS;
-- reglas de seguridad;
-- rate limiting perimetral cuando corresponda.
-
-Cloudflare no contendrá lógica de negocio.
-
----
-
-# 4. Vercel
-
-Vercel alojará:
-
-```text
-React
-TypeScript
-Vite build
-```
-
-Responsabilidades:
-
-- hosting frontend;
-- entrega mediante Edge/CDN;
-- despliegues del frontend;
-- variables de entorno del cliente cuando corresponda.
-
-El frontend consumirá:
-
-```text
-https://api.dmgotravel.com
-```
-
-No tendrá acceso directo a PostgreSQL.
+Además, CloudFront añade la cabecera secreta `X-Origin-Verify` y el *listener* HTTPS del ALB responde `403` a cualquier petición que no la incluya (defensa adicional contra acceso directo al ALB).
 
 ---
 
-# 5. Render
+# 4. Componentes
 
-Render alojará el contenedor Docker del backend.
+## 4.1 Amazon Route 53
+
+Zona hospedada pública del dominio. Registros Alias a CloudFront y al ALB, y registros de validación DNS de ACM.
+
+## 4.2 Amazon CloudFront + AWS WAF
+
+- Certificado ACM **en `us-east-1`** (requisito de CloudFront) para `dmgotravel.com` y `www.dmgotravel.com`.
+- Web ACL de WAF con *scope* `CLOUDFRONT` (también en `us-east-1`) con:
+  - `AWSManagedRulesCommonRuleSet` (excluyendo `SizeRestrictions_BODY` para las rutas de subida de imágenes ≤ 5 MB);
+  - `AWSManagedRulesKnownBadInputsRuleSet`;
+  - `AWSManagedRulesAmazonIpReputationList`;
+  - regla *rate-based* por IP (p. ej. 1 000 solicitudes / 5 min) y una más estricta para `/api/v1/auth/*`.
+- TLS mínimo `TLSv1.2_2021`, HTTP → HTTPS, HTTP/2 y HTTP/3.
+- *Response headers policy* con HSTS, `X-Content-Type-Options`, `Referrer-Policy` y CSP para el frontend.
+
+## 4.3 S3 · Frontend
+
+- Bucket privado con *Block Public Access* completo y política que solo permite `s3:GetObject` al principal `cloudfront.amazonaws.com` condicionado al ARN de la distribución (**OAC**).
+- Contenido: salida de `npm run build` de `frontend-peru-premium/` (React 19 · TypeScript · Vite).
+- Versionado activado para poder restaurar un despliegue anterior.
+
+## 4.4 Application Load Balancer
+
+- En las dos subredes públicas; *listener* 443 con certificado ACM regional (`sa-east-1`) para `origin-api.dmgotravel.com`; *listener* 80 → redirección 301 a 443.
+- *Target group* HTTP:8080 (tipo `instance`) con *health check* `GET /health`, código esperado `200`, intervalo 15 s, umbral sano 2, no sano 3.
+- *Deregistration delay* 30 s para despliegues sin cortes abruptos.
+- Logs de acceso en un bucket S3 de logs (opcional en v1).
+
+## 4.5 Amazon EC2
+
+| Atributo | Valor v1 |
+|---|---|
+| AMI | Amazon Linux 2023 (x86_64) |
+| Tipo | `t3.small` (2 vCPU, 2 GiB) — revisar con métricas reales |
+| Subred | Privada de aplicación AZ A |
+| Disco | EBS gp3 20 GiB cifrado (KMS) |
+| Metadatos | IMDSv2 obligatorio (`HttpTokens=required`, *hop limit* 2 para contenedores) |
+| Acceso | AWS Systems Manager (Session Manager / Run Command). Sin par de claves SSH ni puerto 22. |
+| Software | Docker, AWS CLI v2, agente SSM (preinstalado), script `/opt/dmgotravel/deploy.sh` |
+| Contenedor | Imagen ECR `dmgotravel-api:<commit-sha>`, `--restart unless-stopped`, `-p 8080:8080`, log driver `awslogs` |
+
+El contenedor es **stateless**: Data Protection keys en PostgreSQL, multimedia en S3, sin dependencias del disco local.
+
+## 4.6 Amazon RDS for PostgreSQL
+
+| Atributo | Valor v1 |
+|---|---|
+| Motor | PostgreSQL 16 |
+| Clase | `db.t4g.micro` (escalable a `db.t4g.small`) |
+| Despliegue | Single-AZ en v1 (DB subnet group en 2 AZ; Multi-AZ como evolución) |
+| Almacenamiento | gp3 20 GiB, autoescalado hasta 100 GiB, cifrado con KMS |
+| Red | Subredes privadas de datos, `PubliclyAccessible=false` |
+| TLS | Parámetro `rds.force_ssl=1`; cadena de conexión con `SSL Mode=Require` |
+| Backups | Automáticos 7 días + snapshot final; *deletion protection* activada |
+| Credenciales | Usuario maestro gestionado por RDS en Secrets Manager; usuario de aplicación `dmgotravel_app` con privilegios sobre su base de datos |
+
+## 4.7 S3 · Multimedia
+
+- Bucket privado (`dmgotravel-media-<cuenta>-sa-east-1`) con *Block Public Access*, cifrado SSE-S3 (o SSE-KMS), versionado.
+- Acceso **solo** desde el rol de instancia EC2 (`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` sobre el prefijo `media/`).
+- El backend sigue sirviendo las imágenes públicas por `GET /api/v1/media/{assetId}` (control de publicación `IsAssetPubliclyReadableAsync` intacto); CloudFront puede cachear esa ruta en una fase posterior.
+- Adaptador nuevo `S3MediaStorage` (implementa `IMediaStorage`) en `DMGoTravel.Infrastructure`.
+
+## 4.8 AWS Secrets Manager
+
+Secreto JSON `dmgotravel/prod/api` con los valores sensibles (ver §6). El script de despliegue lo lee con el rol de la instancia y genera un archivo de entorno temporal (`chmod 600`) que se pasa a `docker run --env-file` y se elimina tras el arranque.
+
+## 4.9 Amazon CloudWatch
+
+- Grupo de logs `/dmgotravel/prod/api` (retención 30 días) mediante el *log driver* `awslogs`.
+- Alarmas (notificación SNS por correo): ALB `HTTPCode_Target_5XX_Count`, `UnHealthyHostCount ≥ 1`, `TargetResponseTime p95`, EC2 `CPUUtilization` y `StatusCheckFailed`, RDS `CPUUtilization`, `FreeStorageSpace`, `DatabaseConnections`, WAF `BlockedRequests` (informativa).
+
+## 4.10 Amazon ECR, GitHub Actions y Systems Manager
 
 ```text
-Docker
-  |
-  v
-ASP.NET Core
-  |
-  v
-DMGOTRAVEL Monolith
+push a main
+   |
+   v
+GitHub Actions  (ci.yml: build + tests .NET y frontend)
+   |
+   v
+deploy-aws.yml  (OIDC -> rol IAM gha-deploy)
+   |-- docker build -> push ECR dmgotravel-api:<sha>
+   |-- npm run build -> aws s3 sync -> CloudFront invalidation (/index.html)
+   '-- aws ssm send-command (AWS-RunShellScript) -> /opt/dmgotravel/deploy.sh <sha>
+                                                       |
+                                                       |-- docker pull <sha>
+                                                       |-- leer secreto -> env-file
+                                                       |-- reemplazar contenedor
+                                                       '-- verificar GET /health = 200 (si falla: volver al SHA anterior)
 ```
 
-El backend deberá ser stateless respecto al servidor.
-
-No se utilizará el disco local de Render como almacenamiento persistente de negocio.
+- ECR con *tag immutability* y *scan on push*; política de ciclo de vida que conserva las últimas 20 imágenes.
+- Rollback: re-ejecutar el workflow (`workflow_dispatch`) con el SHA anterior.
 
 ---
 
-# 6. Supabase
+# 5. Flujos
 
-Supabase alojará PostgreSQL.
-
-El acceso será exclusivamente desde el backend mediante:
-
-```text
-Entity Framework Core
-Npgsql
-Connection String
-```
-
-El frontend no accederá directamente a las tablas del sistema.
-
----
-
-# 7. Cloudflare R2
-
-Cloudflare R2 almacenará:
-
-- imágenes de tours;
-- imágenes de hoteles;
-- recursos multimedia.
-
-El backend almacenará referencias y metadatos en PostgreSQL.
-
----
-
-# 8. Servicios externos
-
-## 8.1 Culqi
-
-```text
-React
-  |
-Tokenización / Checkout
-  |
-Culqi
-```
-
-y:
-
-```text
-ASP.NET Core
-  |
-Culqi API
-```
-
-Los Webhooks entrarán mediante:
-
-```text
-Culqi
-  |
-api.dmgotravel.com
-  |
-Cloudflare Proxy/WAF
-  |
-ASP.NET Core
-```
-
----
-
-## 8.2 Resend
-
-```text
-ASP.NET Core
-  |
-Resend API
-```
-
----
-
-## 8.3 Google
-
-```text
-Usuario
-  |
-Google OAuth 2.0 / OpenID Connect
-  |
-ASP.NET Core Identity
-  |
-JWT DMGOTRAVEL
-```
-
----
-
-# 9. Secretos
-
-Ejemplos:
-
-```text
-ConnectionStrings__DefaultConnection
-
-Jwt__PrivateKeyPem
-Jwt__Issuer
-Jwt__Audience
-
-Culqi__PublicKey
-Culqi__SecretKey
-Culqi__WebhookSecret
-
-Resend__ApiKey
-Resend__FromEmail
-Resend__WebhookSecret
-
-GoogleOAuth__ClientId
-GoogleOAuth__ClientSecret
-GoogleOAuth__RedirectUri
-GoogleOAuth__FrontendBaseUrl
-
-R2__AccountId
-R2__AccessKeyId
-R2__SecretAccessKey
-R2__BucketName
-```
-
-Nunca se almacenarán secretos reales en GitHub.
-
----
-
-# 10. Flujo de pago
+## 5.1 Petición de API
 
 ```mermaid
 sequenceDiagram
+    actor U as Usuario
+    participant CF as CloudFront + WAF
+    participant ALB as ALB
+    participant API as EC2 · DMGOTRAVEL API
+    participant DB as RDS PostgreSQL
 
-    actor Cliente
-    participant React as React + TypeScript
-    participant API as DMGOTRAVEL API
-    participant Culqi
-    participant DB as PostgreSQL
-    participant Resend
-
-    Cliente->>React: Realizar pago
-    React->>Culqi: Tokenización / Checkout
-    Culqi-->>React: Token / resultado inicial
-
-    React->>API: Solicitar procesamiento
-    API->>DB: Obtener reserva y monto
-    API->>Culqi: Crear/procesar pago
-    Culqi-->>API: Resultado
-
-    Culqi-->>API: Webhook
-    API->>API: Validar autenticidad e idempotencia
-    API->>DB: Actualizar Payment
-    API->>DB: Confirmar Reservation
-    API->>Resend: Enviar confirmación
+    U->>CF: HTTPS GET /api/v1/catalog
+    CF->>CF: Reglas WAF / rate limit
+    CF->>ALB: HTTPS + X-Origin-Verify
+    ALB->>API: HTTP :8080 (X-Forwarded-For / Proto)
+    API->>DB: Consulta (TLS)
+    DB-->>API: Resultado
+    API-->>U: 200 JSON
 ```
+
+## 5.2 Pago con Culqi
+
+Sin cambios funcionales respecto a `002-pagos`. El webhook se registra en Culqi como `https://dmgotravel.com/api/v1/webhooks/culqi` y entra por CloudFront + WAF → ALB → API (validación HMAC-SHA256 e idempotencia intactas). Igual para Resend: `https://dmgotravel.com/api/v1/webhooks/resend`.
+
+## 5.3 Trabajos en segundo plano
+
+`ReservationExpiryWorker`, `NotificationDispatchWorker`, `PendingAuditRecoveryWorker`, `IdempotencyCleanupService` y `ExportCleanupService` se ejecutan dentro del mismo contenedor en modo `Messaging:Provider=InProcess` sobre las tablas *outbox* de PostgreSQL. Con una sola instancia EC2 no hay ejecución duplicada; los workers ya son idempotentes para una evolución multi-instancia.
 
 ---
 
-# 11. Flujo de vencimiento
+# 6. Configuración y secretos
 
-```text
-ReservationExpiryWorker (IHostedService / BackgroundService)
-   |
-   v
-Buscar reservas pending vencidas en PostgreSQL
-   |
-   v
-Cancelar reserva
-   |
-   +--> liberar cupos
-   +--> liberar inventario hotelero
-   +--> auditoría
-```
+| Variable | Origen | Valor producción |
+|---|---|---|
+| `ASPNETCORE_ENVIRONMENT` | script de despliegue | `Production` |
+| `ConnectionStrings__DefaultConnection` | Secrets Manager | `Host=<rds-endpoint>;Port=5432;Database=dmgotravel;Username=dmgotravel_app;Password=...;SSL Mode=Require` |
+| `Database__AutoMigrateOnStartup` | script | `true` (instancia única; ver research R8) |
+| `Jwt__PrivateKeyPem` | Secrets Manager | PEM PKCS#8 |
+| `Jwt__Issuer` / `Jwt__Audience` | script | `DMGoTravel.Api` / `DMGoTravel.Client` |
+| `Culqi__PublicKey` / `Culqi__SecretKey` / `Culqi__WebhookSecret` | Secrets Manager | — |
+| `Resend__ApiKey` / `Resend__WebhookSecret` | Secrets Manager | — |
+| `Resend__FromEmail` / `Resend__FrontendBaseUrl` | script | `notificaciones@dmgotravel.com` / `https://dmgotravel.com` |
+| `GoogleOAuth__ClientId` / `GoogleOAuth__ClientSecret` | Secrets Manager | — |
+| `GoogleOAuth__RedirectUri` / `GoogleOAuth__FrontendBaseUrl` | script | `https://dmgotravel.com/acceso` / `https://dmgotravel.com` |
+| `Cors__AllowedOrigins__0` | script | `https://dmgotravel.com` |
+| `AuthCookies__SameSite` | script | `Lax` |
+| `Media__Provider` | script | `S3` |
+| `S3Media__BucketName` / `S3Media__Region` / `S3Media__KeyPrefix` | script | `<bucket>` / `sa-east-1` / `media/` |
+| `Caching__Provider` | script | `Memory` |
+| `Messaging__Provider` | script | `InProcess` |
+| `AdminBootstrap__*` | Secrets Manager (solo primer arranque) | — |
 
-Los workers en segundo plano (`ReservationExpiryWorker`, `NotificationDispatchWorker`, `PendingAuditRecoveryWorker`, `IdempotencyCleanupService`, `ExportCleanupService`) se ejecutan dentro del mismo backend sobre tablas persistentes de PostgreSQL (patrón *Transactional Outbox*), sin requerir Hangfire ni un broker externo en v1.
-
----
-
-# 12. API Gateway
-
-No se implementará un API Gateway independiente en la primera versión.
-
-```text
-Internet
-   |
-Cloudflare
-   |
-ASP.NET Core REST API
-```
-
-La decisión podrá revisarse únicamente si aparecen necesidades como:
-
-- múltiples backends;
-- BFF;
-- microservicios;
-- APIs especializadas;
-- routing avanzado;
-- políticas centralizadas que justifiquen una capa adicional.
+Las credenciales de AWS **no** se configuran como variables: el SDK usa la cadena por defecto (rol de instancia vía IMDSv2). El contrato completo está en [`runtime-config-contract.md`](../../specs/015-aws-deployment/contracts/runtime-config-contract.md).
 
 ---
 
-# 13. Evolución
+# 7. Seguridad (resumen)
 
-Si el sistema aumenta significativamente su escala, podrán evaluarse:
+- S3 privado + OAC; RDS en subredes privadas sin acceso público.
+- Security Groups encadenados por origen (CloudFront → ALB → EC2 → RDS).
+- IAM de mínimo privilegio: rol de instancia EC2 y rol OIDC de GitHub con permisos acotados a recursos concretos.
+- TLS extremo a extremo hasta el ALB; TLS hacia RDS; IMDSv2; EBS/RDS/S3 cifrados.
+- Sin SSH público; acceso operativo solo por SSM Session Manager (auditado en CloudTrail).
+- Secretos solo en Secrets Manager; ninguno en Git, imagen Docker o GitHub.
 
-- escalado horizontal;
-- caché distribuida;
-- workers separados;
-- API Gateway;
-- colas;
-- servicios independientes.
+---
 
-Estas opciones no forman parte de la primera versión.
+# 8. API Gateway
+
+No se implementa un API Gateway independiente (ADR-017 sigue vigente). CloudFront + ALB cubren TLS, WAF, rate limiting perimetral y enrutamiento por ruta.
+
+---
+
+# 9. Evolución
+
+| Necesidad | Evolución prevista |
+|---|---|
+| Alta disponibilidad de cómputo | Auto Scaling Group (mín. 2, AZ A/B) detrás del mismo ALB |
+| Caché distribuida multi-instancia | Amazon ElastiCache for Redis → `Caching__Provider=Redis` (ADR-019) |
+| Mensajería desacoplada | Amazon MQ for RabbitMQ → `Messaging__Provider=RabbitMq` (ADR-018) |
+| Alta disponibilidad de datos | RDS Multi-AZ |
+| Cache de multimedia | Behavior CloudFront para `/api/v1/media/*` con caché |
+| Reducir coste de NAT | VPC Interface Endpoints (ECR, SSM, Secrets Manager, Logs) o NAT por instancia |
+
+Estas opciones no forman parte de la primera versión en AWS.

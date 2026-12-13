@@ -191,7 +191,7 @@ public static class AuthEndpoints
             }
 
             // Cuando el navegador llega por redirección HTML directa a un dominio de API distinto del dominio SPA
-            // (ej. onrender.com vs dmgotravel.lat), delegar code/state a la SPA para que el intercambio final ocurra
+            // (cuando API y SPA operan en orígenes distintos), delegar code/state a la SPA para que el intercambio final ocurra
             // en mismo origen y las cookies dmgo_refresh / dmgo_csrf queden first-party sobre el dominio público.
             if (wantsHtmlRedirect &&
                 Uri.TryCreate(googleOAuth.FrontendBaseUrl, UriKind.Absolute, out var frontendUri) &&

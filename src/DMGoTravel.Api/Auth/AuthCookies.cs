@@ -10,7 +10,7 @@ internal static class AuthCookies
 
     public static void Write(HttpContext context, AuthResult result, bool secure)
     {
-        // En producción (HTTPS cross-site Vercel -> Render), SameSite=None + Secure=true
+        // En producción AWS same-origin (CloudFront) configurar AuthCookies:SameSite=Lax; en cross-site HTTPS usa SameSite=None + Secure=true.
         // permite enviar cookies de refresh y CSRF entre dominios distintos.
         // En desarrollo local HTTP, SameSite=Strict evita el rechazo del navegador por SameSite=None sin HTTPS.
         var sameSite = ResolveSameSite(context, secure);

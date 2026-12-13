@@ -139,7 +139,7 @@ public static class DependencyInjection
                 options.FrontendBaseUrl = frontendBase;
             }
 
-            var mediaRoot = configuration["R2:LocalStoragePath"];
+            var mediaRoot = configuration["Media:LocalStoragePath"] ?? configuration["R2:LocalStoragePath"];
             if (!string.IsNullOrWhiteSpace(mediaRoot))
             {
                 options.LocalMediaRootPath = mediaRoot;

@@ -14,5 +14,5 @@
 
 ### 3. Production Data Protection Persistence in PostgreSQL
 - **Decision**: Persist ASP.NET Core Data Protection XML keys into PostgreSQL (`EfCoreDataProtectionXmlRepository`, migration `20261204201931_AddDataProtectionKeys`) outside Development.
-- **Rationale**: Render containers have ephemeral filesystems; DB-backed keys preserve OAuth state and cookie protection across container restarts.
+- **Rationale**: Docker containers on EC2 (stateless per `ADR-020`) are replaced on every deploy; DB-backed keys in Amazon RDS preserve OAuth state and cookie protection across container replacements.
 - **Alternatives considered**: Ephemeral container disk (breaks cookies/OAuth state on every deploy).

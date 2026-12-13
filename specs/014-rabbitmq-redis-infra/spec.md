@@ -125,4 +125,4 @@ Como equipo de ingeniería y operaciones (`AC02`, `AC11`), necesito que el siste
 - The backend remains a single ASP.NET Core 10 Modular Monolith (no split into microservices); consumers run as hosted services inside the monolith process (and can scale horizontally by running multiple monolith replicas).
 - PostgreSQL remains the sole transactional source of truth for bookings, seats, hotel room nights, payments, refunds, idempotency records, and audit logs (`RP01`, `RP02`, `RP06`).
 - Redis and RabbitMQ connection credentials are provided exclusively via environment variables or ignored local configuration files (`RS02`).
-- Cloud hosting providers for managed Redis (e.g., Upstash / Redis Cloud / Render Key Value) and managed RabbitMQ (e.g., CloudAMQP / Amazon MQ) will use standard Redis and AMQP 0-9-1 protocols over TLS in production.
+- Cloud hosting providers for managed Redis (e.g., Amazon ElastiCache for Redis) and managed RabbitMQ (e.g., Amazon MQ for RabbitMQ) will use standard Redis and AMQP 0-9-1 protocols over TLS when enabled in AWS (`ADR-018`, `ADR-019`, `ADR-020`; AWS v1 runs in `Memory`/`InProcess` mode).

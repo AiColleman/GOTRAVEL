@@ -25,7 +25,7 @@ if (builder.Environment.IsDevelopment())
 }
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
-// Soporte nativo para la variable PORT inyectada por Render / contenedores cloud
+// Soporte nativo para la variable PORT inyectada por contenedores cloud (en AWS EC2 se usa ASPNETCORE_HTTP_PORTS=8080)
 var cloudPort = Environment.GetEnvironmentVariable("PORT");
 if (!string.IsNullOrWhiteSpace(cloudPort) &&
     string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
@@ -33,10 +33,11 @@ if (!string.IsNullOrWhiteSpace(cloudPort) &&
     builder.WebHost.UseUrls($"http://0.0.0.0:{cloudPort}");
 }
 
-// Reconocer cabeceras X-Forwarded-For y X-Forwarded-Proto detrás de Render y Cloudflare Proxy
+// Reconocer cabeceras X-Forwarded-For y X-Forwarded-Proto detrás de CloudFront + ALB (2 saltos de proxy, ADR-020)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
@@ -47,7 +48,7 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
 // Data Protection: en Development las claves se guardan en App_Data (fuera de Git);
-// fuera de Development se persisten en PostgreSQL porque el disco de Render es efímero.
+// fuera de Development se persisten en PostgreSQL para mantener el contenedor Docker stateless (AWS EC2).
 var dataProtectionBuilder = builder.Services.AddDataProtection()
     .SetApplicationName("DMGoTravel");
 
@@ -152,7 +153,7 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Debe ir primero para que Scheme/Host/IsHttps reflejen HTTPS detrás de Cloudflare/Render
+// Debe ir primero para que Scheme/Host/IsHttps reflejen HTTPS detrás de CloudFront + ALB
 app.UseForwardedHeaders();
 
 // Middleware de tratamiento global de errores RFC 7807 (DEC-220)

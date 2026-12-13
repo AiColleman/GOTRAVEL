@@ -1,5 +1,7 @@
 # Contrato técnico propuesto: multimedia, publicación y referencias
 
+> **Nota de alineamiento AWS (`ADR-020`):** Las reglas de admisión, publicación, referencias y limpieza de este contrato siguen vigentes, pero el proveedor de almacenamiento de objetos pasa de Cloudflare R2 (`ADR-006`, *Superseded*) a un bucket privado de **Amazon S3** accedido por rol IAM mediante `S3MediaStorage` detrás de `IMediaStorage` ([`ADR-020`](../../docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md), [`specs/012-multimedia/`](../../specs/012-multimedia/plan.md) y [`specs/015-aws-deployment/`](../../specs/015-aws-deployment/spec.md)).
+
 > **Versión:** 0.1, 2026-11-02. **Registro:** DEC-203.  
 > **Estado:** propuesta documental pendiente de ratificación/verificación; **NO IMPLEMENTADA**.  
 > **Ámbito:** 012 con 005/006/007/010/013; AT-06/AT-10 del análisis transversal.  

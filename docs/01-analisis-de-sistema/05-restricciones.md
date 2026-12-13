@@ -22,16 +22,16 @@ Estas restricciones constituyen decisiones obligatorias para la implementación 
 | **RC08** | Validación | Las validaciones de entrada se implementarán de manera consistente utilizando **FluentValidation** o mecanismos equivalentes definidos por la solución. |
 | **RC09** | Persistencia | La base de datos relacional será **PostgreSQL**. |
 | **RC10** | ORM | El acceso principal a persistencia se implementará con **Entity Framework Core** y **Npgsql**. |
-| **RC11** | Proveedor gestionado | La primera infraestructura de PostgreSQL utilizará **Supabase**, salvo una nueva ADR que cambie esta decisión. |
+| **RC11** | Proveedor gestionado | PostgreSQL 16 se aloja en **Amazon RDS** (subredes privadas, cifrado KMS, TLS obligatorio) según **ADR-020** (reemplaza a Supabase). |
 | **RC12** | Autenticación | La API utilizará **ASP.NET Core Identity + JWT**; no se utilizarán sesiones de servidor como mecanismo principal entre React y la API. |
 | **RC13** | OAuth / OIDC | La autenticación social inicial utilizará **Google OAuth 2.0 / OpenID Connect**. |
 | **RC14** | Pagos | La pasarela de pago inicial será **Culqi**. |
 | **RC15** | Correo | El servicio de correo transaccional será **Resend**. |
-| **RC16** | Multimedia | Las imágenes y archivos multimedia se almacenarán en **Cloudflare R2**. |
-| **RC17** | Background Jobs | Los trabajos persistentes y programados se gestionarán con **Hangfire**. |
-| **RC18** | Hosting frontend | El frontend React + TypeScript se desplegará inicialmente en **Vercel**. |
-| **RC19** | Hosting backend | El backend ASP.NET Core se desplegará inicialmente en **Render**. |
-| **RC20** | DNS y perímetro | **Cloudflare** administrará el DNS del dominio. Para la API pública actuará como **Proxy/WAF**, proporcionando TLS, mitigación DDoS y reglas perimetrales. El frontend utilizará la infraestructura **Edge/CDN de Vercel** sin añadir inicialmente un proxy Cloudflare delante de Vercel. |
+| **RC16** | Multimedia | Las imágenes y archivos multimedia se almacenarán en un bucket privado de **Amazon S3**, accedido por el backend con IAM (ADR-020, reemplaza a Cloudflare R2). |
+| **RC17** | Background Jobs | Los trabajos persistentes y programados se ejecutan como `BackgroundService` sobre el *Transactional Outbox* de PostgreSQL, con RabbitMQ opcional (ADR-018, que evoluciona ADR-005/Hangfire). En AWS v1 se usa el modo `InProcess`. |
+| **RC18** | Hosting frontend | El frontend React + TypeScript se publica en un bucket privado de **Amazon S3** servido por **Amazon CloudFront** mediante OAC (ADR-020). |
+| **RC19** | Hosting backend | El backend ASP.NET Core se despliega como contenedor Docker en **Amazon EC2** (región `sa-east-1`) detrás de un **Application Load Balancer** (ADR-020). |
+| **RC20** | DNS y perímetro | **Amazon Route 53** administra el DNS. **Amazon CloudFront + AWS WAF** es el único punto de entrada público para frontend y API (mismo dominio), con TLS, reglas gestionadas y *rate limiting* (ADR-020). |
 | **RC21** | Contenedores | El backend deberá ser ejecutable mediante **Docker**. |
 | **RC22** | Versionamiento | El código y documentación se gestionarán mediante **Git y GitHub**. |
 | **RC23** | API Gateway futuro | No se implementará un API Gateway independiente en la primera versión. Su incorporación requerirá una nueva ADR que demuestre una necesidad arquitectónica real. |
@@ -67,79 +67,45 @@ Estas restricciones constituyen decisiones obligatorias para la implementación 
 | **RP04** | Los registros que requieran conservar historial utilizarán borrado lógico. |
 | **RP05** | Las migraciones de Entity Framework Core deben versionarse. |
 | **RP06** | La disponibilidad no puede depender exclusivamente de una caché en memoria. |
-| **RP07** | El frontend no tendrá acceso directo a PostgreSQL ni utilizará Supabase como capa de acceso a los datos de negocio. |
+| **RP07** | El frontend no tendrá acceso directo a PostgreSQL ni a ningún servicio de datos; todo acceso pasa por la API. |
 | **RP08** | Las fechas persistidas por el backend deberán almacenarse de forma consistente en UTC. |
 
 ---
 
 # 4. Restricciones de despliegue
 
-La infraestructura productiva inicial utiliza **dos flujos diferenciados**: frontend y API.
-
-## 4.1 Frontend
+La infraestructura productiva se despliega en **AWS `sa-east-1`** según **ADR-020** y [`arquitectura-de-despliegue.md`](../02-arquitectura/arquitectura-de-despliegue.md). Un único dominio, servido por CloudFront, enruta el frontend y la API.
 
 ```text
 Usuario
    |
    v
-dmgotravel.com / www.dmgotravel.com
+dmgotravel.com  (Amazon Route 53)
    |
    v
-Cloudflare DNS
-DNS Only
-   |
-   v
-Vercel
-Edge / CDN / Hosting
-   |
-   v
-React + TypeScript
+Amazon CloudFront + AWS WAF  (TLS, reglas gestionadas, rate limiting)
+   |-- /*                 -> S3 frontend privado (OAC) -> React + TypeScript (Vite)
+   '-- /api/*, /health    -> Application Load Balancer (HTTPS)
+                                 |
+                                 v
+                           Amazon EC2 (Docker) -> ASP.NET Core REST API, Monolito Modular
+                                 |
+                                 +--> Amazon RDS PostgreSQL 16 (privado)
+                                 +--> Amazon S3 multimedia (privado, IAM)
+                                 +--> AWS Secrets Manager / Amazon CloudWatch
+                                 +--> Culqi / Resend / Google OAuth 2.0 (salida por NAT)
 ```
 
 ### Reglas
 
-- Cloudflare administrará los registros DNS del dominio.
-- El frontend utilizará inicialmente la infraestructura Edge/CDN de Vercel.
-- No se añadirá un proxy Cloudflare adicional delante de Vercel en la primera versión.
-- React consumirá la API exclusivamente mediante HTTPS.
-- La URL pública de la API se configurará mediante variables de entorno del frontend.
-
----
-
-## 4.2 API
-
-```text
-React + TypeScript
-        |
-        v
-https://api.dmgotravel.com
-        |
-        v
-Cloudflare Proxy
-WAF / TLS / DDoS
-        |
-        v
-Render
-        |
-        v
-ASP.NET Core REST API
-Monolito Modular
-        |
-        +--> PostgreSQL / Supabase
-        +--> Cloudflare R2
-        +--> Culqi
-        +--> Resend
-        +--> Google OAuth 2.0 / OpenID Connect
-```
-
-### Reglas
-
-- `api.dmgotravel.com` será el punto de entrada público de la API.
-- Cloudflare protegerá el tráfico HTTP/HTTPS dirigido a la API.
-- Render alojará la aplicación ASP.NET Core empaquetada mediante Docker.
-- ASP.NET Core continuará siendo el único backend de negocio.
-- Cloudflare no contendrá lógica de negocio.
-- No se implementará un API Gateway independiente en V1.
+- CloudFront + WAF es el único punto de entrada público; el ALB solo acepta tráfico de CloudFront y la instancia EC2 solo del ALB.
+- Los buckets S3 (frontend y multimedia) bloquean todo acceso público.
+- RDS reside en subredes privadas y exige TLS.
+- La instancia EC2 no expone SSH; la administración se hace con AWS Systems Manager.
+- El frontend consume la API por rutas relativas (`/api/v1`), en el mismo origen.
+- ASP.NET Core sigue siendo el único backend de negocio; CloudFront, WAF y el ALB no contienen lógica de negocio.
+- Los secretos de ejecución residen en AWS Secrets Manager; GitHub Actions accede a AWS solo mediante OIDC.
+- No se implementa un API Gateway independiente.
 
 ---
 
@@ -163,14 +129,14 @@ Para la primera versión:
 
 ---
 
-# 6. Stack tecnológico obligatorio de V1
+# 6. Stack tecnológico obligatorio
 
 ```text
 Frontend
   React
   TypeScript
   Vite
-  Vercel
+  Amazon S3 + Amazon CloudFront
 
 Backend
   ASP.NET Core
@@ -180,31 +146,35 @@ Backend
   CQRS
   MediatR
   FluentValidation
-  Hangfire
+  BackgroundService + Transactional Outbox (ADR-018)
 
 Security
   ASP.NET Core Identity
   JWT
   Google OAuth 2.0 / OpenID Connect
   RBAC
+  AWS WAF + IAM de mínimo privilegio
 
 Persistence
-  PostgreSQL
-  Supabase
+  PostgreSQL 16
+  Amazon RDS
   Entity Framework Core
   Npgsql
 
 Integrations
   Culqi
   Resend
-  Cloudflare R2
+  Amazon S3 (multimedia)
 
-Infrastructure
+Infrastructure (AWS sa-east-1, ADR-020)
   Docker
-  Render
-  Cloudflare DNS
-  Cloudflare Proxy/WAF para la API
-  Vercel Edge/CDN para el frontend
+  Amazon EC2 + Application Load Balancer
+  Amazon Route 53
+  Amazon CloudFront + AWS WAF
+  AWS Secrets Manager
+  Amazon CloudWatch
+  Amazon ECR + AWS Systems Manager
+  GitHub Actions (OIDC) + Terraform
 ```
 
 ---
@@ -218,12 +188,12 @@ Ejemplos:
 - cambiar PostgreSQL por otro motor;
 - sustituir Culqi;
 - mover el backend a otro proveedor;
-- sustituir Hangfire;
+- sustituir el esquema de workers `BackgroundService` + Transactional Outbox (`ADR-018`);
 - introducir microservicios;
 - incorporar un API Gateway;
 - modificar la estrategia de autenticación;
 - sustituir React, TypeScript o Vite;
-- cambiar la estrategia Cloudflare/Vercel.
+- cambiar la topología AWS (CloudFront, EC2, RDS, S3) definida en ADR-020.
 
 Una restricción no debe modificarse de manera silenciosa en un documento aislado.
 

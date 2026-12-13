@@ -52,9 +52,7 @@ Entity Framework Core
 PostgreSQL
 Culqi
 Resend
-Cloudflare
-Render
-Vercel
+AWS SDK (S3, Secrets Manager, etc.)
 ```
 
 ---
@@ -87,13 +85,13 @@ Implementa los detalles externos.
 Ejemplos:
 
 ```text
-AppDbContext
+ApplicationDbContext
 EF Core
-CulqiPaymentGateway
-ResendEmailService
-R2ObjectStorage
-GoogleIdentityProvider
-Hangfire Jobs
+CulqiHttpPaymentGateway
+ResendHttpEmailSender
+S3MediaStorage
+GoogleOAuthService
+BackgroundService Workers (Outbox)
 ```
 
 ---
@@ -143,7 +141,7 @@ flowchart TB
         EF["EF Core / PostgreSQL"]
         PAY["Culqi"]
         MAIL["Resend"]
-        STORE["R2"]
+        STORE["Amazon S3"]
         JOBS["Hangfire"]
     end
 

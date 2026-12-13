@@ -18,7 +18,7 @@ Implements durable snapshot-based administrative reporting (`ReportSnapshot`), b
 
 **Testing**: xUnit v3 (`ReportsAndPendingAuditDomainTests`, `AdminReportsAndAuditRecoveryTests`), Playwright (`admin-full-console.spec.ts`)
 
-**Target Platform**: Linux Docker container (Render) + React SPA (Vercel)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith REST API + Admin UI)
 

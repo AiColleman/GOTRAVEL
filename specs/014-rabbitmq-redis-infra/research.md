@@ -7,7 +7,7 @@
 - **Rationale**: Currently `CatalogCachingDecorators.cs` caches EF Core Domain entities (`IReadOnlyList<Offer>`, `IReadOnlyList<MobilityItem>`) in `IMemoryCache`. Domain entities have `private set` and internal constructors and MUST NOT be polluted with serialization attributes. Caching flat immutable DTO records keeps `DMGoTravel.Domain` 100% untouched, avoids circular reference issues, shrinks Redis payload size, and guarantees `DMGoTravel.ArchitectureTests` passes with 0 violations.
 - **Alternatives considered**:
   - Serializing EF Core entities directly into Redis (breaks encapsulation or forces `[JsonInclude]` into `DMGoTravel.Domain`).
-  - Keeping `IMemoryCache` only (fails multi-instance invalidation when scaling backend replicas behind Render/Cloudflare).
+  - Keeping `IMemoryCache` only (fails multi-instance invalidation when scaling backend replicas horizontally behind ALB/CloudFront in AWS Auto Scaling Group).
 
 ### 2. Multi-Instance Cache Invalidation Strategy (Direct Key Delete + Namespace Version/Epoch)
 - **Decision**: Use deterministic namespaced keys (`dmgo:v1:catalog:epoch`, `dmgo:v1:mobility:epoch`, `dmgo:v1:hotels:epoch`) or direct key deletion (`dmgo:v1:catalog:active:tour`, `dmgo:v1:catalog:active:package`, `dmgo:v1:mobility:active`, `dmgo:v1:hotels:active`) triggered strictly **after** `IUnitOfWork.SaveChangesAsync` / transaction commit succeeds. For filtered catalog queries (`ListCatalogQuery`), include the current `catalog:epoch` integer in the cache key so incrementing the epoch atomically invalidates every filtered view across all instances in O(1) without ever running `KEYS *` or `SCAN`.

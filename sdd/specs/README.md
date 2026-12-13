@@ -1,5 +1,7 @@
 # Índice de especificaciones por funcionalidad
 
+> **Nota de vigencia (`ADR-020` / Spec Kit v1.2.0):** Esta carpeta `sdd/specs/` conserva el archivo histórico de la fase inicial de especificación (`001`–`013`). Las especificaciones activas y sincronizadas con **GitHub Spec Kit** y la infraestructura **AWS `sa-east-1`** viven en [`specs/001`–`015`](../../specs/README.md) (regidas por [`.specify/memory/constitution.md`](../../.specify/memory/constitution.md) v1.2.0 y [`ADR-020`](../../docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md)). Las menciones históricas a `Vercel`, `Render`, `Supabase` o `Cloudflare R2` dentro de `sdd/specs/` quedan reemplazadas por AWS.
+
 **PROPUESTA SDD:** 001–012 organizan los requisitos originales; 013 registra la ampliación explícita de Movilidad solicitada después por el usuario (DEC-038–DEC-052). Los números no cambian prioridades originales ni fijan orden de implementación, módulos nuevos o servicios independientes.
 
 Se comienza por reservas porque F06 §3 y §6 identifica integridad/concurrencia y pagos como drivers críticos. Las fuentes se describen en [fuentes](../fuentes.md) y la cobertura individual en [trazabilidad](../trazabilidad.md).

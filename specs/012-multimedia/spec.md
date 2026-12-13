@@ -73,5 +73,5 @@ Como visitante o administrador (`DEC-194`, `RF-9`–`RF-11`), necesito que las i
 
 ## Assumptions
 
-- Storage access is abstracted behind `IMediaStorage`, currently implemented via `LocalSandboxMediaStorage` for local/test execution and designed to plug into Cloudflare R2 (`RC16`, `ADR-006`) upon cloud provisioning without altering domain or application logic.
+- Storage access is abstracted behind `IMediaStorage`, currently implemented via `LocalSandboxMediaStorage` for local/test execution and designed to plug into private Amazon S3 (`S3MediaStorage`, `RC16`, `ADR-020`, replacing `ADR-006`) upon AWS provisioning (`specs/015-aws-deployment`) without altering domain or application logic.
 - `Program.cs` sets `MultipartBodyLengthLimit = 10 MB` so the application layer can cleanly detect `> 5 MB` payloads and return uniform `413 Payload Too Large` `ProblemDetails` responses.

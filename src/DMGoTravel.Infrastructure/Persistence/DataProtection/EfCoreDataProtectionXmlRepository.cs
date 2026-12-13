@@ -7,7 +7,7 @@ namespace DMGoTravel.Infrastructure.Persistence.DataProtection;
 
 /// <summary>
 /// Repositorio XML de Data Protection respaldado por PostgreSQL (tabla data_protection_key).
-/// Sustituye a PersistKeysToFileSystem porque el disco local de Render no es persistente.
+/// Sustituye a PersistKeysToFileSystem para mantener el contenedor Docker stateless en AWS EC2 (ADR-020).
 /// </summary>
 public sealed class EfCoreDataProtectionXmlRepository : IXmlRepository
 {

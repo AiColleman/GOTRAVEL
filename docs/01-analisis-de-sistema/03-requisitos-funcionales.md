@@ -33,7 +33,7 @@ Este documento define los requisitos funcionales y las reglas de negocio de **DM
 | **RF21** | El sistema debe cancelar automáticamente mediante Hangfire las reservas `pending` cuyo plazo de pago haya vencido. |
 | **RF22** | El sistema debe liberar de forma consistente los cupos turísticos y el inventario hotelero cuando una reserva pendiente sea cancelada o expire. |
 | **RF23** | El sistema debe registrar en auditoría las operaciones críticas definidas por el negocio. |
-| **RF24** | El sistema debe almacenar y gestionar archivos multimedia del catálogo mediante Cloudflare R2. |
+| **RF24** | El sistema debe almacenar y gestionar archivos multimedia del catálogo mediante almacenamiento de objetos privado (**Amazon S3**, `ADR-020`). |
 
 ---
 
@@ -219,7 +219,7 @@ Los siguientes elementos se especificarán en documentos técnicos posteriores:
 - integración detallada de Culqi;
 - política de devolución;
 - formato del comprobante;
-- estrategia de almacenamiento en R2;
+- estrategia de almacenamiento en Amazon S3 (multimedia privada);
 - diseño de inventario hotelero;
 - diseño de salidas/fechas de tours.
 
@@ -234,11 +234,11 @@ El acceso externo se realizará inicialmente mediante:
 ```text
 Cliente
   |
-Cloudflare Proxy/WAF
+Amazon CloudFront + AWS WAF
   |
-Render
+Application Load Balancer
   |
-ASP.NET Core REST API
+Amazon EC2 (Docker) -> ASP.NET Core REST API
 ```
 
 No se requiere un API Gateway independiente en la primera versión.

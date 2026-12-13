@@ -18,7 +18,7 @@ Implements asynchronous transactional email delivery using the PostgreSQL Transa
 
 **Testing**: xUnit v3 (`Phase6DomainTests`, `Phase6IntegrationsTests`, `AdminReportsAndAuditRecoveryTests`), Playwright (`admin-full-console.spec.ts`)
 
-**Target Platform**: Linux Docker container (Render) + React SPA (Vercel)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith Outbox Worker + REST API + Admin Console UI)
 

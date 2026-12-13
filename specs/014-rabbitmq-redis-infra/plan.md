@@ -23,7 +23,7 @@ Integrates **Redis 7+** (distributed read cache with multi-instance invalidation
 
 **Testing**: xUnit v3 (`DMGoTravel.Domain.Tests`, `DMGoTravel.ArchitectureTests`, `DMGoTravel.Api.IntegrationTests` + new `RedisCacheIntegrationTests` and `RabbitMqQueueIntegrationTests`), Grafana k6 (`tests/k6/baseline-ac01.js`, `tests/k6/load-2000vu.js`)
 
-**Target Platform**: Linux Docker container (Render) + Docker Compose local orchestration
+**Target Platform**: Linux Docker container (Amazon EC2 `sa-east-1`, `ADR-020`; Redis/RabbitMQ as evolutionary components via ElastiCache / Amazon MQ) + Docker Compose local orchestration
 
 **Project Type**: Backend Modular Monolith infrastructure evolution (zero breaking changes to React SPA `frontend-peru-premium/`)
 

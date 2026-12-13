@@ -6,9 +6,9 @@ Este documento identifica los actores humanos, sistemas externos y procesos auto
 
 La solución se implementará con **React + TypeScript** en el frontend, utilizando **Vite** como herramienta de desarrollo y construcción, y **ASP.NET Core** en el backend.
 
-La propia aplicación ASP.NET Core expondrá la **API REST**, utilizará **ASP.NET Core Identity + JWT** para autenticación, **PostgreSQL** como motor relacional, **Entity Framework Core + Npgsql** como mecanismo de persistencia y servicios externos como **Culqi**, **Resend**, **Google OAuth 2.0 / OpenID Connect** y **Cloudflare R2**.
+La propia aplicación ASP.NET Core expondrá la **API REST**, utilizará **ASP.NET Core Identity + JWT** para autenticación, **PostgreSQL** como motor relacional, **Entity Framework Core + Npgsql** como mecanismo de persistencia y servicios externos/cloud como **Culqi**, **Resend**, **Google OAuth 2.0 / OpenID Connect** y **Amazon S3** (multimedia privada).
 
-El frontend será desplegado en **Vercel**, mientras que el backend será desplegado en **Render**. Cloudflare administrará el DNS del dominio y actuará como **Proxy/WAF** para la API pública.
+La plataforma se desplegará en **AWS `sa-east-1`** (`ADR-020`): **Amazon Route 53** administrará el DNS, **Amazon CloudFront + AWS WAF** actuará como perímetro único (*same-origin*) sirviendo el frontend desde **Amazon S3** (OAC) y enrutando la API hacia un **Application Load Balancer** y **Amazon EC2** (Docker).
 
 ---
 
@@ -21,7 +21,7 @@ El frontend será desplegado en **Vercel**, mientras que el backend será desple
 | **Culqi** | Sistema externo | Procesar pagos electrónicos y notificar eventos de pago mediante Webhooks. |
 | **Google** | Sistema externo | Proveer autenticación social mediante OAuth 2.0 / OpenID Connect. |
 | **Resend** | Sistema externo | Enviar correos transaccionales y comprobantes. |
-| **Cloudflare R2** | Sistema externo | Almacenar imágenes y archivos multimedia del catálogo. |
+| **Amazon S3 (Multimedia)** | Servicio AWS (privado, IAM) | Almacenar imágenes y archivos multimedia del catálogo (`ADR-020`). |
 | **Hangfire** | Proceso interno automatizado | Ejecutar trabajos en segundo plano, como vencimiento de reservas y reintentos controlados. |
 
 ---
@@ -160,7 +160,7 @@ El backend de DMGOTRAVEL debe:
 
 ---
 
-## 6. Cloudflare R2
+## 6. Amazon S3 (Multimedia)
 
 **Tipo:** Sistema externo, secundario.
 
@@ -205,7 +205,7 @@ El backend de DMGOTRAVEL debe:
 
 ## Matriz actor-funcionalidad
 
-| Funcionalidad | Cliente | Administrador | Culqi | Google | Resend | R2 | Hangfire |
+| Funcionalidad | Cliente | Administrador | Culqi | Google | Resend | S3 | Workers |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Consultar catálogo | ✓ | ✓ |  |  |  | ✓ |  |
 | Gestionar catálogo |  | ✓ |  |  |  | ✓ |  |
@@ -229,8 +229,8 @@ A partir de este documento, toda la documentación y las futuras especificacione
 ```text
 Frontend          React + TypeScript
 Build frontend    Vite
-Hosting frontend  Vercel
-Frontend Edge     Vercel Edge/CDN
+Hosting frontend  Amazon S3 (privado, OAC) + Amazon CloudFront
+Perímetro único   Amazon Route 53 + Amazon CloudFront + AWS WAF
 
 Backend           ASP.NET Core / C#
 Arquitectura      Monolito Modular
@@ -238,65 +238,36 @@ Enfoque           Clean Architecture
 API               REST / JSON
 CQRS              MediatR
 Validación        FluentValidation
-Background Jobs   Hangfire
+Background Jobs   BackgroundService + Transactional Outbox (ADR-018)
 
 Autenticación     ASP.NET Core Identity + JWT
 OAuth / OIDC      Google OAuth 2.0 / OpenID Connect
 Autorización      RBAC
 
 ORM               Entity Framework Core + Npgsql
-Base de datos     PostgreSQL / Supabase
+Base de datos     PostgreSQL 16 / Amazon RDS (privado, KMS)
 
 Pagos             Culqi
 Correo            Resend
-Archivos          Cloudflare R2
+Archivos          Amazon S3 (privado, IAM)
 
-Hosting API       Render
-DNS               Cloudflare
-API Edge          Cloudflare Proxy/WAF
-Contenedores      Docker
+Hosting API       Amazon EC2 (Docker) + Application Load Balancer
+Contenedores      Docker (Amazon ECR + AWS Systems Manager)
 
 API Gateway       No requerido en V1
 ```
 
 ---
 
-## Flujo de acceso de la primera versión
-
-### Frontend
+## Flujo de acceso (AWS `sa-east-1`, ADR-020)
 
 ```text
-Usuario
-   |
-   v
-Cloudflare DNS
-DNS Only
-   |
-   v
-Vercel
-Edge / CDN / Hosting
-   |
-   v
-React + TypeScript
-```
-
-### API
-
-```text
-React + TypeScript
-        |
-        v
-api.dmgotravel.com
-        |
-        v
-Cloudflare Proxy/WAF
-        |
-        v
-Render
-        |
-        v
-ASP.NET Core REST API
-Monolito Modular
+Usuario -> Amazon Route 53 -> Amazon CloudFront + AWS WAF (HTTPS, same-origin)
+                                 |-- /* (default)     -> S3 Frontend (OAC) -> React + TypeScript
+                                 '-- /api/*, /health  -> Application Load Balancer (HTTPS)
+                                                            |
+                                                            v
+                                                      Amazon EC2 (Docker) -> ASP.NET Core REST API
 ```
 
 ---
@@ -310,9 +281,11 @@ La entrada pública de la API será:
 ```text
 Internet
    |
-Cloudflare Proxy/WAF
+Amazon CloudFront + AWS WAF
    |
-ASP.NET Core REST API
+Application Load Balancer
+   |
+ASP.NET Core REST API (EC2 Docker)
 ```
 
 Si en el futuro existen múltiples servicios backend, BFF, APIs especializadas o necesidades avanzadas de enrutamiento, podrá evaluarse la incorporación de un API Gateway mediante una nueva ADR.

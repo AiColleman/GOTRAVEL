@@ -21,13 +21,13 @@ DMGOTRAVEL separa la interfaz web del backend.
 
 ```text
 React + TypeScript
-Vite
+Vite (S3 privado + CloudFront)
    |
-HTTPS / REST / JSON
+HTTPS / REST / JSON (same-origin)
    |
-Cloudflare Proxy/WAF
+Amazon CloudFront + AWS WAF -> Application Load Balancer
    |
-ASP.NET Core REST API
+ASP.NET Core REST API (EC2 Docker)
 ```
 
 ## Cliente
@@ -48,7 +48,7 @@ Tecnología:
 React
 TypeScript
 Vite
-Vercel
+Amazon S3 (privado, OAC) + Amazon CloudFront
 ```
 
 ### Despliegue del cliente
@@ -57,20 +57,19 @@ Vercel
 Usuario
    |
    v
-Cloudflare DNS
-DNS Only
+Amazon Route 53
    |
    v
-Vercel
-Edge / CDN / Hosting
+Amazon CloudFront + AWS WAF
+   |
+   v
+S3 Frontend (privado, OAC)
    |
    v
 React + TypeScript
 ```
 
-Cloudflare administrará DNS, mientras que Vercel proporcionará el hosting y Edge/CDN del frontend.
-
-No se añadirá inicialmente un proxy Cloudflare delante de Vercel.
+Route 53 administra el DNS y CloudFront + WAF entrega el frontend estático desde un bucket S3 privado mediante OAC (`ADR-020`).
 
 ---
 
@@ -98,7 +97,7 @@ Tecnología:
 ```text
 ASP.NET Core
 C#
-Render
+Amazon EC2 + Application Load Balancer
 Docker
 ```
 
@@ -108,19 +107,19 @@ Docker
 React + TypeScript
         |
         v
-api.dmgotravel.com
+https://dmgotravel.com/api/*  (same-origin)
         |
         v
-Cloudflare Proxy/WAF
+Amazon CloudFront + AWS WAF
         |
         v
-Render
+Application Load Balancer (HTTPS)
         |
         v
-ASP.NET Core REST API
+Amazon EC2 (Docker) -> ASP.NET Core REST API
 ```
 
-Cloudflare protege el perímetro de la API, pero no contiene lógica de negocio.
+CloudFront + AWS WAF y el ALB protegen el perímetro de la API, pero no contienen lógica de negocio (`ADR-020`).
 
 ---
 
@@ -180,7 +179,7 @@ Infrastructure
 |---|---|
 | **Domain** | Entidades, Value Objects, invariantes y reglas del negocio. |
 | **Application** | Casos de uso, Commands, Queries, DTOs, validaciones y contratos. |
-| **Infrastructure** | EF Core, PostgreSQL, Identity, Culqi, Resend, R2 y Hangfire. |
+| **Infrastructure** | EF Core, PostgreSQL, Identity, Culqi, Resend, Amazon S3 (`S3MediaStorage`) y `BackgroundService` Outbox. |
 | **Presentation** | API REST, endpoints, autenticación, autorización, middleware y HTTP. |
 
 ### Dependencias permitidas
@@ -290,30 +289,26 @@ La API utilizará:
 
 # 6. Capa perimetral
 
-Cloudflare se utiliza delante de la API para responsabilidades de infraestructura.
+Amazon CloudFront + AWS WAF + Application Load Balancer se utilizan delante del frontend y la API para responsabilidades de infraestructura (`ADR-020`).
 
 ```text
 Internet
    |
-Cloudflare Proxy/WAF
+Amazon CloudFront + AWS WAF
    |
-Render
+Application Load Balancer (HTTPS)
    |
-ASP.NET Core REST API
+Amazon EC2 (Docker) -> ASP.NET Core REST API
 ```
 
-Cloudflare proporcionará para la API:
+El perímetro AWS proporciona:
 
-- DNS;
-- proxy HTTP/HTTPS;
-- TLS;
-- WAF;
-- mitigación DDoS;
-- filtrado;
-- reglas perimetrales;
-- rate limiting perimetral cuando corresponda.
+- DNS (Amazon Route 53);
+- CDN y terminación TLS (CloudFront);
+- WAF gestionado, mitigación DDoS y *rate limiting* por IP (AWS WAF);
+- balanceo y *health checks* (ALB).
 
-Cloudflare **no implementa**:
+CloudFront, WAF y el ALB **no implementan**:
 
 - autenticación de dominio;
 - reglas de reserva;
@@ -332,21 +327,14 @@ Estas responsabilidades permanecen en ASP.NET Core.
 flowchart LR
 
     USER["👤 Usuario"]
+    R53["Amazon Route 53<br/>DNS"]
+    CF["Amazon CloudFront + AWS WAF<br/>CDN · WAF · TLS"]
 
-    subgraph FRONT["Frontend"]
-        DNS["Cloudflare DNS<br/>DNS Only"]
-        VERCEL["Vercel<br/>Edge / CDN / Hosting"]
-        REACT["React + TypeScript<br/>Vite"]
-
-        DNS --> VERCEL
-        VERCEL --> REACT
+    subgraph FRONT["Frontend (S3 privado + OAC)"]
+        REACT["S3 Frontend<br/>React 19 + TypeScript + Vite"]
     end
 
-    subgraph EDGE["Perímetro API"]
-        CF["Cloudflare Proxy<br/>WAF + TLS + DDoS"]
-    end
-
-    subgraph MONO["DMGOTRAVEL Monolith"]
+    subgraph MONO["DMGOTRAVEL Monolith (ALB -> EC2 Docker)"]
         API["ASP.NET Core REST API"]
 
         Presentation["Presentation"]
@@ -361,18 +349,19 @@ flowchart LR
         Infrastructure --> Domain
     end
 
-    DB[("PostgreSQL<br/>Supabase")]
-    R2["Cloudflare R2"]
+    DB[("Amazon RDS<br/>PostgreSQL 16 privado")]
+    S3M["Amazon S3 (Multimedia privado)"]
     CULQI["Culqi"]
     RESEND["Resend"]
     GOOGLE["Google OAuth 2.0 / OIDC"]
 
-    USER --> DNS
-    REACT --> CF
-    CF --> API
+    USER --> R53
+    USER --> CF
+    CF -->|"default /*"| REACT
+    CF -->|"/api/* · /health"| API
 
     Infrastructure --> DB
-    Infrastructure --> R2
+    Infrastructure --> S3M
     Infrastructure --> CULQI
     Infrastructure --> RESEND
     Infrastructure --> GOOGLE
@@ -384,29 +373,30 @@ flowchart LR
 
 # 8. Despliegue
 
-La primera versión utiliza:
+La arquitectura productiva en AWS `sa-east-1` (`ADR-020`) utiliza:
 
 ```text
 Frontend
   React + TypeScript
   Vite
-  Vercel
+  Amazon S3 (privado, OAC) + Amazon CloudFront
 
-API Edge
-  Cloudflare Proxy/WAF
+Perímetro único
+  Amazon Route 53
+  Amazon CloudFront + AWS WAF
 
 Backend
   ASP.NET Core
   Monolito Modular
   Docker
-  Render
+  Amazon EC2 + Application Load Balancer
 
 Persistencia
-  PostgreSQL
-  Supabase
+  PostgreSQL 16
+  Amazon RDS (subredes privadas, KMS)
 
 Archivos
-  Cloudflare R2
+  Amazon S3 (privado, IAM)
 
 Integraciones
   Culqi

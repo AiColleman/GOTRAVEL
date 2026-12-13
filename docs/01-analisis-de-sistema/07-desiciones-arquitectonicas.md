@@ -95,7 +95,7 @@ No se utilizará CQRS para crear infraestructura distribuida ni buses externos e
 
 # ADR-004 — PostgreSQL con Supabase
 
-**Estado:** Aceptada.
+**Estado:** Parcialmente *Superseded* por ADR-020 (se mantiene PostgreSQL + EF Core + Npgsql; el proveedor pasa de Supabase a Amazon RDS).
 
 **Decisión:** La base de datos será PostgreSQL, alojada inicialmente en Supabase.
 
@@ -150,7 +150,7 @@ SQL Server no forma parte de la arquitectura inicial.
 
 # ADR-006 — Cloudflare R2 para multimedia
 
-**Estado:** Aceptada.
+**Estado:** *Superseded* por ADR-020 (multimedia en Amazon S3 privado; se conservan las consecuencias de backend stateless y metadatos en PostgreSQL).
 
 **Decisión:** Las imágenes y archivos del catálogo se almacenarán fuera del backend, en Cloudflare R2.
 
@@ -261,7 +261,7 @@ Evitar que cambios posteriores en el catálogo modifiquen:
 
 # ADR-012 — Frontend React + TypeScript + Vite en Vercel
 
-**Estado:** Aceptada.
+**Estado:** Parcialmente *Superseded* por ADR-020 (se mantiene React + TypeScript + Vite; el hosting pasa de Vercel a Amazon S3 + CloudFront).
 
 **Decisión:** El frontend de DMGOTRAVEL se implementará utilizando **React + TypeScript**, utilizará **Vite** para desarrollo y construcción, y será desplegado inicialmente en **Vercel**.
 
@@ -319,7 +319,7 @@ ASP.NET Core REST API
 
 # ADR-013 — Backend Docker en Render
 
-**Estado:** Aceptada.
+**Estado:** Parcialmente *Superseded* por ADR-020 (se mantiene Docker; el hosting pasa de Render a Amazon EC2 detrás de un Application Load Balancer).
 
 **Decisión:** El backend ASP.NET Core será empaquetado con Docker y desplegado inicialmente en Render.
 
@@ -336,7 +336,7 @@ ASP.NET Core REST API
 
 # ADR-014 — Cloudflare como proveedor DNS y capa perimetral de la API
 
-**Estado:** Aceptada.
+**Estado:** *Superseded* por ADR-020 (DNS en Amazon Route 53; perímetro único con Amazon CloudFront + AWS WAF para frontend y API).
 
 **Decisión:** Cloudflare administrará el DNS del dominio de DMGOTRAVEL y actuará como capa perimetral de seguridad para la **API pública**. El frontend utilizará la infraestructura Edge/CDN nativa de Vercel.
 
@@ -547,6 +547,51 @@ La decisión podrá revisarse si aparecen:
 
 ---
 
+# ADR-020 — Despliegue productivo en AWS (sa-east-1) con CloudFront, EC2, RDS y S3
+
+**Estado:** Aceptada (2026-12-10). Reemplaza total o parcialmente ADR-004, ADR-006, ADR-012, ADR-013 y ADR-014.
+
+**Decisión:** Desplegar DMGOTRAVEL en **AWS región `sa-east-1` (São Paulo)** según el diagrama [`img/DMGOTRAVEL-despliegue-aws.jpg`](../../img/DMGOTRAVEL-despliegue-aws.jpg) y la especificación [`specs/015-aws-deployment`](../../specs/015-aws-deployment/spec.md):
+
+```text
+Usuarios -> Route 53 -> CloudFront + AWS WAF
+                          |-- default (/*)            -> S3 frontend privado (OAC)
+                          '-- /api/*, /health, ...    -> ALB (HTTPS) -> EC2 (Docker, ASP.NET Core 10, :8080)
+                                                                      |-> RDS PostgreSQL 16 (privado, KMS)
+                                                                      |-> S3 multimedia privado (IAM, S3MediaStorage)
+                                                                      |-> Secrets Manager (secretos)
+                                                                      '-> CloudWatch (logs / métricas / alarmas)
+GitHub Actions (OIDC) -> Amazon ECR (tag = commit SHA) -> AWS Systems Manager (Run Command) -> EC2
+```
+
+**Drivers:** AC01, AC02, AC04, AC05, AC09, AC11, RS02, DA01, DA10, ADR-001, ADR-002.
+
+### Justificación
+
+- Consolida hosting, base de datos, almacenamiento, DNS, perímetro, secretos, observabilidad y CI/CD en un único proveedor con IAM de mínimo privilegio, reduciendo credenciales de larga duración repartidas en Vercel, Render, Supabase y Cloudflare.
+- `sa-east-1` es la región AWS más cercana a Perú con el catálogo completo de servicios necesarios.
+- Un **único dominio** servido por CloudFront (frontend + `/api/*`) convierte el SPA y la API en *same-origin*: elimina CORS en producción y permite cookies de autenticación `SameSite=Lax/Strict` en lugar de `SameSite=None`.
+- Mantiene intacto el Monolito Modular (ADR-001) y Clean Architecture (ADR-002): el cambio es exclusivamente de infraestructura y de adaptadores (`IMediaStorage` → `S3MediaStorage`).
+- RDS en subredes privadas, S3 con *Block Public Access* + OAC, ALB que solo acepta tráfico de CloudFront y EC2 sin SSH público (acceso por SSM) cumplen defensa en profundidad (`AC04`, `RS01`–`RS12`).
+
+### Reglas arquitectónicas
+
+- EC2 ejecuta **un único contenedor** del monolito modular; los `BackgroundService` siguen en el mismo proceso.
+- Redis y RabbitMQ (ADR-018, ADR-019) quedan como **componentes evolutivos**: en v1 AWS se usa `Caching:Provider=Memory` y `Messaging:Provider=InProcess`. Su activación futura en AWS (Amazon ElastiCache / Amazon MQ for RabbitMQ) requerirá actualizar esta ADR, sin cambios de código de negocio.
+- Ningún secreto real en Git, imagen Docker ni variables de GitHub: los secretos de ejecución viven en **AWS Secrets Manager**; GitHub Actions se autentica con **OIDC** (sin access keys).
+- Las imágenes Docker se versionan por **commit SHA** (inmutables) y el *rollback* consiste en redesplegar un SHA anterior.
+- La infraestructura se define como código (Terraform en `infra/terraform/`) y no se crean recursos productivos manualmente salvo el *bootstrap* documentado.
+- Culqi, Resend y Google OAuth se conservan (ADR-007, ADR-008, ADR-009); solo cambian sus URLs de webhook/redirect al dominio servido por CloudFront.
+
+### Consecuencias
+
+- Se implementa un adaptador `S3MediaStorage` (AWS SDK for .NET, solo en `DMGoTravel.Infrastructure`) seleccionable por configuración (`Media:Provider = Local | S3`).
+- Se añade un workflow `.github/workflows/deploy-aws.yml` y un script de despliegue en EC2 invocado por SSM.
+- Coste fijo mensual mayor que el plan gratuito de Render/Vercel/Supabase (ALB, NAT Gateway, RDS, WAF); se documenta en `specs/015-aws-deployment/research.md`.
+- v1 es una sola instancia EC2 (sin alta disponibilidad de cómputo); el ALB y la red de 2 AZ dejan preparada la evolución a Auto Scaling Group.
+
+---
+
 # Matriz resumida
 
 | ADR | Decisión | Estado |
@@ -554,22 +599,23 @@ La decisión podrá revisarse si aparecen:
 | ADR-001 | Monolito Modular ASP.NET Core | Aceptada |
 | ADR-002 | Clean Architecture | Aceptada |
 | ADR-003 | CQRS + MediatR | Aceptada |
-| ADR-004 | PostgreSQL + Supabase | Aceptada |
+| ADR-004 | PostgreSQL + Supabase | Parcialmente Superseded por ADR-020 (RDS) |
 | ADR-005 | Tareas en segundo plano (evolucionada por ADR-018) | Evolucionada por ADR-018 |
-| ADR-006 | Cloudflare R2 | Aceptada |
+| ADR-006 | Cloudflare R2 | Superseded por ADR-020 (S3) |
 | ADR-007 | Culqi | Aceptada |
 | ADR-008 | Resend | Aceptada |
 | ADR-009 | Identity + JWT + Google OAuth 2.0 / OIDC | Aceptada |
 | ADR-010 | Soft delete | Aceptada |
 | ADR-011 | Snapshot de precios | Aceptada |
-| ADR-012 | React + TypeScript + Vite + Vercel | Aceptada |
-| ADR-013 | Docker + Render | Aceptada |
-| ADR-014 | Cloudflare DNS + Proxy/WAF para API | Aceptada |
+| ADR-012 | React + TypeScript + Vite + Vercel | Parcialmente Superseded por ADR-020 (S3 + CloudFront) |
+| ADR-013 | Docker + Render | Parcialmente Superseded por ADR-020 (EC2 + ALB) |
+| ADR-014 | Cloudflare DNS + Proxy/WAF para API | Superseded por ADR-020 (Route 53 + CloudFront + WAF) |
 | ADR-015 | OpenAPI | Aceptada |
 | ADR-016 | ProblemDetails | Aceptada |
 | ADR-017 | API Gateway independiente | Diferida / No adoptada |
 | ADR-018 | RabbitMQ + Transactional Outbox (con fallback InProcess) | Aceptada |
 | ADR-019 | Redis Caché Distribuida Pública (RP06 + fail-open) | Aceptada |
+| ADR-020 | Despliegue AWS sa-east-1 (CloudFront + WAF, S3, ALB, EC2, RDS, Secrets Manager, CloudWatch, ECR, SSM, GitHub OIDC) | Aceptada |
 
 ---
 
@@ -580,7 +626,7 @@ Frontend
   React
   TypeScript
   Vite
-  Vercel
+  Amazon S3 (privado, OAC) + Amazon CloudFront
 
 Backend
   ASP.NET Core
@@ -591,7 +637,7 @@ Backend
   MediatR
   FluentValidation
 
-Messaging & Caching
+Messaging & Caching (evolutivos; v1 AWS = InProcess / Memory)
   RabbitMQ 4+ (RabbitMQ.Client + Outbox / DLQ + fallback InProcess)
   Redis 7+ (StackExchange.Redis + invalidación epoch + fail-open)
 
@@ -601,22 +647,25 @@ Security
   RBAC
 
 Persistence
-  PostgreSQL
-  Supabase
+  PostgreSQL 16
+  Amazon RDS (subredes privadas, cifrado KMS)
   Entity Framework Core
   Npgsql
 
 Integrations
   Culqi
   Resend
-  Cloudflare R2
+  Amazon S3 (multimedia privada vía IAM)
 
-Infrastructure
+Infrastructure (AWS sa-east-1, ADR-020)
   Docker
-  Render
-  Cloudflare DNS
-  Cloudflare Proxy/WAF para API
-  Vercel Edge/CDN para frontend
+  Amazon EC2 + Application Load Balancer
+  Amazon Route 53
+  Amazon CloudFront + AWS WAF
+  AWS Secrets Manager + AWS KMS
+  Amazon CloudWatch
+  Amazon ECR + AWS Systems Manager
+  GitHub Actions (OIDC) + Terraform
 ```
 
 ---

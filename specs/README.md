@@ -2,11 +2,11 @@
 
 Este directorio contiene la estructura nativa de **GitHub Spec Kit (`specify` v0.11.8)** sincronizada 1:1 con los requisitos del sistema (`docs/01-analisis-de-sistema/`), las especificaciones aprobadas (`sdd/`), y el sistema actualmente implementado (`src/`, `tests/`, `frontend-peru-premium/`).
 
-- **Constitución del proyecto**: [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (`v1.1.0`)
-- **Feature activa actual**: configurada en [`.specify/feature.json`](../.specify/feature.json) (`specs/014-rabbitmq-redis-infra`)
-- **Próximo número automático** para `/speckit-specify`: `015-...`
+- **Constitución del proyecto**: [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (`v1.2.0`)
+- **Feature activa actual**: configurada en [`.specify/feature.json`](../.specify/feature.json) (`specs/015-aws-deployment`)
+- **Próximo número automático** para `/speckit-specify`: `016-...`
 
-## Índice de Funcionalidades Implementadas (`001`–`014`)
+## Índice de Funcionalidades (`001`–`015`)
 
 | Nº | Carpeta Spec Kit | Requisitos (`RF`) | Historias (`HU`) | Estado | Artefactos Spec Kit |
 |---|---|---|---|---|---|
@@ -24,6 +24,7 @@ Este directorio contiene la estructura nativa de **GitHub Spec Kit (`specify` v0
 | 012 | [`012-multimedia`](012-multimedia/) | RF24 | HU-02, HU-14, HU-15, HU-21, HU-23 | Implemented | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
 | 013 | [`013-movilidad-informativa`](013-movilidad-informativa/) | Ampliación `DEC-038`–`DEC-052` | Sin HU oficial nueva | Implemented | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
 | 014 | [`014-rabbitmq-redis-infra`](014-rabbitmq-redis-infra/) | Evolución infra `ADR-018` / `ADR-019` (`AC01`, `AC02`, `AC03`, `RP06`) | Evolución transversal (preserva `001`–`013`) | Implemented | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
+| 015 | [`015-aws-deployment`](015-aws-deployment/) | Despliegue AWS `ADR-020` (`AC01`, `AC02`, `AC04`, `AC05`, `AC09`, `AC11`, `RS02`) | Evolución transversal (preserva `001`–`014`) | Ready for Implementation | `spec`, `plan`, `tasks`, `research`, `data-model`, `quickstart`, `contracts/`, `checklists/` |
 
 ## Cobertura Completa `HU-01`–`HU-23` y `RF01`–`RF24`
 
@@ -40,9 +41,9 @@ Este directorio contiene la estructura nativa de **GitHub Spec Kit (`specify` v0
    ```powershell
    .\.specify\scripts\powershell\check-prerequisites.ps1 -RequireTasks -IncludeTasks
    ```
-3. **Crear una nueva funcionalidad futura** (continuará automáticamente en `015-...`):
+3. **Crear una nueva funcionalidad futura** (continuará automáticamente en `016-...`):
    - Invocar `/speckit-specify <descripción de la nueva funcionalidad>`.
 4. **Actualizar contexto del agente**:
    ```powershell
-   .\.specify\extensions\agent-context\scripts\powershell\update-agent-context.ps1 specs/001-reservas/plan.md
+   .\.specify\extensions\agent-context\scripts\powershell\update-agent-context.ps1 specs/015-aws-deployment/plan.md
    ```

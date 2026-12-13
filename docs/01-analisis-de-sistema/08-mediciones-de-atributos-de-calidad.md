@@ -6,13 +6,13 @@ Este documento establece cómo se evaluará la calidad de DMGOTRAVEL durante el 
 
 La evaluación considera la arquitectura documentada del proyecto:
 
-- **Frontend:** React, TypeScript y Vite, publicado mediante Vercel.
-- **Backend:** ASP.NET Core como una única aplicación desplegable, organizada como Monolito Modular y basada en Clean Architecture.
-- **Persistencia:** PostgreSQL administrado mediante Supabase, Entity Framework Core y Npgsql.
-- **Perímetro de la API:** Cloudflare Proxy/WAF.
-- **Archivos:** Cloudflare R2.
+- **Frontend:** React, TypeScript y Vite, publicado en **Amazon S3 (privado, OAC) + Amazon CloudFront** (`ADR-020`).
+- **Backend:** ASP.NET Core 10 como una única aplicación desplegable (contenedor Docker en **Amazon EC2** detrás de **ALB**, `sa-east-1`), organizada como Monolito Modular y basada en Clean Architecture.
+- **Persistencia:** PostgreSQL 16 administrado mediante **Amazon RDS** (subredes privadas, cifrado KMS, TLS obligatorio), Entity Framework Core y Npgsql.
+- **Perímetro de la API y frontend:** **Amazon Route 53 + Amazon CloudFront + AWS WAF** (dominio único *same-origin*) y Application Load Balancer (`X-Origin-Verify`).
+- **Archivos:** **Amazon S3** privado accedido vía IAM (`S3MediaStorage`).
 - **Integraciones:** Culqi, Resend y Google OAuth 2.0 / OpenID Connect.
-- **Procesos en segundo plano:** Hangfire.
+- **Procesos en segundo plano:** `BackgroundService` + PostgreSQL Transactional Outbox (`InProcess` en AWS v1; RabbitMQ evolutivo según `ADR-018`).
 
 La medición debe respetar esta distribución. Por ejemplo, el tiempo de respuesta de un endpoint se medirá en el backend para no mezclarlo con la latencia de Internet o de un proveedor externo; en cambio, la experiencia completa de una reserva también se evaluará desde el navegador.
 
@@ -141,8 +141,8 @@ Los datos personales deben sustituirse por información ficticia o anonimizada.
 
 1. Comprobar periódicamente los health checks de la API y la conexión con PostgreSQL.
 2. Simular la indisponibilidad de Resend y verificar que una reserva o un pago ya confirmado no se revierta por un fallo de correo.
-3. Simular un fallo de R2 en una operación que no requiera consultar archivos y comprobar que las funciones independientes sigan disponibles.
-4. Interrumpir temporalmente un proceso de Hangfire y verificar que las solicitudes HTTP no relacionadas puedan continuar.
+3. Simular un fallo de Amazon S3 (`S3MediaStorage`) en una operación que no requiera consultar archivos y comprobar que las funciones independientes sigan disponibles.
+4. Interrumpir temporalmente un worker en segundo plano (`BackgroundService`) y verificar que las solicitudes HTTP no relacionadas puedan continuar.
 5. Registrar errores, tiempos de recuperación y trabajos que requieran reintento.
 
 **Criterio inicial:** las funciones independientes deben seguir operando cuando falle una integración que no sea necesaria para esas funciones. El porcentaje de disponibilidad mensual objetivo se definirá cuando se conozcan el plan contratado, sus garantías y el horario de servicio esperado. No se asigna aquí un porcentaje que la infraestructura actual todavía no haya comprometido.
@@ -188,7 +188,7 @@ Los datos personales deben sustituirse por información ficticia o anonimizada.
 
 1. Probar acceso a endpoints protegidos sin token, con token inválido y con token expirado.
 2. Probar endpoints administrativos con una cuenta que no tenga el rol requerido.
-3. Revisar CORS, rate limiting, HTTPS y configuración de Cloudflare para la API.
+3. Revisar CORS, rate limiting, HTTPS y configuración perimetral de CloudFront + AWS WAF + ALB (`X-Origin-Verify`) para la API.
 4. Comprobar que los secretos se obtengan de configuración segura y no estén almacenados en Git.
 5. Verificar autenticidad e idempotencia de los Webhooks de Culqi.
 6. Ejecutar análisis de dependencias y escaneo dinámico de la API.
@@ -384,13 +384,13 @@ La interfaz debe comunicar de forma diferenciada los estados pending, confirmed,
 **Procedimiento:**
 
 1. Ejecutar pruebas unitarias del dominio y de los casos de uso.
-2. Sustituir Culqi, Resend, R2, el reloj y el usuario actual mediante dobles de prueba o implementaciones de prueba.
+2. Sustituir Culqi, Resend, Amazon S3 (`IMediaStorage`), el reloj y el usuario actual mediante dobles de prueba o implementaciones locales (`LocalSandboxMediaStorage`).
 3. Ejecutar pruebas de integración con PostgreSQL en un entorno controlado.
 4. Ejecutar pruebas de arquitectura y verificar sus reglas.
 5. Revisar cobertura sin considerar que un porcentaje alto garantiza por sí solo la calidad.
 6. Comprobar que la suite pueda ejecutarse desde un entorno limpio siguiendo instrucciones documentadas.
 
-**Criterio inicial:** todos los casos de uso críticos deben tener pruebas automatizadas y poder ejecutarse sin credenciales ni llamadas reales a Culqi, Resend o R2. Las pruebas de integración con PostgreSQL se mantendrán separadas de las pruebas unitarias.
+**Criterio inicial:** todos los casos de uso críticos deben tener pruebas automatizadas y poder ejecutarse sin credenciales ni llamadas reales a Culqi, Resend o Amazon S3. Las pruebas de integración con PostgreSQL se mantendrán separadas de las pruebas unitarias.
 
 **Herramientas sugeridas:** xUnit para pruebas .NET, WebApplicationFactory para pruebas de la API y Testcontainers para levantar PostgreSQL durante pruebas de integración. La selección definitiva debe alinearse con la solución implementada.
 
@@ -410,8 +410,8 @@ La interfaz debe comunicar de forma diferenciada los estados pending, confirmed,
 
 **Procedimiento:**
 
-1. Documentar la política de respaldo disponible para PostgreSQL en el plan contratado de Supabase.
-2. Definir por separado cómo se protegerán y recuperarán los objetos de Cloudflare R2.
+1. Documentar la política de respaldo automático disponible para PostgreSQL 16 en **Amazon RDS** (retención de 7 días, snapshot final y cifrado KMS según `ADR-020`).
+2. Definir por separado cómo se protegerán y recuperarán los objetos del bucket privado de **Amazon S3** (versionado y políticas de acceso IAM).
 3. Crear un respaldo o punto de recuperación de prueba.
 4. Restaurar en un entorno aislado, sin sobrescribir datos productivos.
 5. Verificar la existencia e integridad de usuarios, reservas, pagos y relaciones relevantes.
@@ -421,7 +421,7 @@ La interfaz debe comunicar de forma diferenciada los estados pending, confirmed,
 
 **Criterio inicial:** antes de producción deben aprobarse valores de RTO y RPO compatibles con el servicio y el plan contratado. La restauración debe ejecutarse y verificarse; la existencia de una opción de backup en el proveedor no constituye por sí sola evidencia de recuperabilidad.
 
-La base de datos y los archivos de R2 deben evaluarse por separado. Un respaldo de PostgreSQL no demuestra que las imágenes y demás objetos multimedia puedan recuperarse.
+La base de datos (Amazon RDS) y los archivos de Amazon S3 deben evaluarse por separado. Un respaldo de PostgreSQL no demuestra que las imágenes y demás objetos multimedia puedan recuperarse.
 
 ## 6. Herramientas de apoyo
 
@@ -659,7 +659,7 @@ La prioridad no significa que los atributos de nivel medio puedan omitirse. Todo
 | Tiempo de respaldo (`pg_dump`) | **`340 ms`** (`194,385 bytes`, SHA-256 `9e3b623dd9e3bdab...`) |
 | RTO observado (`pg_restore` + health check SQL) | **`1,325 ms` (`1.33 s`)** |
 | Éxito e integridad posterior | **`100 %`** (`29 / 29` tablas de usuario, **`3,704 / 3,704` filas** —incluidos `user_account: 35`, `reservation: 46`, `audit_record: 421`, `room_inventory_night: 2,389`, `media_asset: 97`—, `9 / 9` migraciones EF Core, **`0` inconsistencias**) |
-| Estado | **Aprobado (BD local; pendiente simulacro en Supabase y respaldo separado de Cloudflare R2)** |
+| Estado | **Aprobado (BD local; pendiente simulacro en Amazon RDS y respaldo separado de Amazon S3 según `specs/015-aws-deployment`)** |
 
 #### Ficha AC02 y AC03 (Multi-Instancia) — Disponibilidad, Failover y Escalabilidad Stateless
 
@@ -696,7 +696,7 @@ La prioridad no significa que los atributos de nivel medio puedan omitirse. Todo
 | AC09 — Trazabilidad | **Aprobado** | PostgreSQL `audit_record`: `215/215` (`100 %`) con `CorrelationId` + `PendingAuditEntry` | Verificar retención de logs en entorno productivo |
 | AC10 — Usabilidad | Parcial (E2E) | `8/8` flujos E2E completos en Chromium (`frontend-peru-premium/e2e/`) + `18/18` Vitest (`LCP` `112–364 ms`, `0` errores JS/5xx) + [guía y formulario SUS](09-guia-usabilidad-sus-ac10.md) | Aplicar la guía de tareas y encuesta SUS con usuarios reales |
 | AC11 — Testabilidad | **Aprobado** | Suite completa `118/118` xUnit + `18/18` Vitest + `8/8` Playwright (`0` externos reales); Coverlet global **`83.1 %` líneas** (`12,315/14,812`), `65.0 %` ramas, `88.9 %` métodos; **`DMGoTravel.Domain`: `97.6 %` líneas** | Mantener umbral `≥ 95 %` en `Domain` en futuras iteraciones |
-| AC12 — Recuperabilidad | **Aprobado (local)** | Simulacro `verify-ac12-recovery.ps1`: `pg_dump` `340 ms` + `pg_restore` aislado **RTO `1.33 s`**, `29/29` tablas y `3,704/3,704` filas íntegras (`0` diferencias) | Repetir simulacro en Supabase y definir respaldo separado de objetos en Cloudflare R2 antes de producción |
+| AC12 — Recuperabilidad | **Aprobado (local)** | Simulacro `verify-ac12-recovery.ps1`: `pg_dump` `340 ms` + `pg_restore` aislado **RTO `1.33 s`**, `29/29` tablas y `3,704/3,704` filas íntegras (`0` diferencias) | Repetir simulacro en Amazon RDS y verificar versionado/restauración de objetos en Amazon S3 antes de producción (`specs/015-aws-deployment`) |
 
 ## 9. Condiciones para considerar la calidad validada
 
@@ -709,7 +709,7 @@ La evaluación de calidad de DMGOTRAVEL podrá considerarse completa para una ve
 5. Los contratos de la API estén comprobados frente a OpenAPI y ProblemDetails.
 6. Las operaciones críticas cuenten con registros de auditoría y correlación.
 7. Las pruebas automatizadas de los casos de uso críticos puedan ejecutarse sin servicios externos reales.
-8. Exista evidencia de restauración de PostgreSQL y un procedimiento definido para recuperar los archivos almacenados en R2.
+8. Exista evidencia de restauración de PostgreSQL (Amazon RDS) y un procedimiento definido para recuperar los archivos almacenados en Amazon S3.
 9. Los resultados, desviaciones y acciones correctivas estén registrados para la versión evaluada.
 
 Una prueba pendiente no debe marcarse como aprobada. Cuando un criterio no pueda medirse por limitaciones del entorno o del plan contratado, se registrará la limitación y su impacto en lugar de asumir que el atributo se cumple.

@@ -14,9 +14,9 @@
 ![ASP.NET Core](https://img.shields.io/badge/ASP.NET_Core-Backend-512BD4?logo=dotnet&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Container-2496ED?logo=docker&logoColor=white)
-![Cloudflare](https://img.shields.io/badge/Cloudflare-Edge-F38020?logo=cloudflare&logoColor=white)
-![Vercel](https://img.shields.io/badge/Vercel-Frontend_Hosting-000000?logo=vercel&logoColor=white)
-![Render](https://img.shields.io/badge/Render-Backend_Hosting-46E3B7?logo=render&logoColor=111111)
+![AWS](https://img.shields.io/badge/AWS-sa--east--1-FF9900?logo=amazonaws&logoColor=white)
+![CloudFront](https://img.shields.io/badge/CloudFront+WAF-Edge-8C4FFF?logo=amazonaws&logoColor=white)
+![Amazon RDS](https://img.shields.io/badge/Amazon_RDS-PostgreSQL_16-527FFF?logo=amazonrds&logoColor=white)
 
 <br>
 
@@ -84,7 +84,7 @@ El administrador podrá gestionar catálogo, hoteles, disponibilidad, reservas, 
 
 # 📊 Estado del proyecto
 
-> **Fase actual: Sprint 2 completado (Backend + Frontend `frontend-peru-premium` + integraciones HTTP).** Monolito Modular en ASP.NET Core 10 de las Specs `001`–`013` con OpenAPI/Swagger, caché segura (`IMemoryCache` + Decorator), integración HTTP con **Culqi** (tarjeta/Yape + devoluciones + webhooks HMAC), **Resend** (outbox + webhooks Svix), **Google OAuth 2.0 PKCE**, CI/CD y suites xUnit / Vitest / Playwright. Auditoría base de tareas en [`sdd/auditoria/`](sdd/auditoria/inventario-2026-11-24.md) y [matriz RF](sdd/auditoria/matriz-rf-2026-11-25.md). Pendientes principales para salida a producción: aprovisionamiento cloud (Cloudflare, Vercel, Render, Supabase, R2).
+> **Fase actual: Specs `001`–`014` implementadas; Spec `015-aws-deployment` documentada y lista para implementación.** Monolito Modular en ASP.NET Core 10 con OpenAPI/Swagger, caché (`Memory` / `Redis` evolutivo), mensajería (`InProcess` / `RabbitMQ` evolutivo), integración HTTP con **Culqi** (tarjeta/Yape + devoluciones + webhooks HMAC), **Resend** (outbox + webhooks Svix), **Google OAuth 2.0 PKCE**, CI/CD y suites xUnit / Vitest / Playwright. Pendiente principal para salida a producción: aprovisionamiento e implementación en **AWS `sa-east-1`** según [`ADR-020`](docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y [`specs/015-aws-deployment/`](specs/015-aws-deployment/spec.md).
 
 | Área | Estado |
 |---|:---:|
@@ -103,14 +103,14 @@ El administrador podrá gestionar catálogo, hoteles, disponibilidad, reservas, 
 | Modelo de dominio detallado | ✅ |
 | Modelo de datos / ERD y migraciones EF Core | ✅ |
 | Contrato OpenAPI 3.1 + Swagger UI (`/swagger`) | ✅ |
-| Especificaciones SDD (`sdd/specs/001`–`013`) | ✅ |
+| Especificaciones SDD / Spec Kit (`.specify/memory/constitution.md` v1.2.0, `specs/001`–`015` y archivo histórico `sdd/`) | ✅ |
 | Backend ASP.NET Core 10 + PostgreSQL 16 + Caché Decorator | ✅ |
 | Pruebas automatizadas (xUnit 120 casos: 38 Dominio, 3 Arquitectura, 79 Integración + Vitest + Playwright E2E) | ✅ |
 | CI/CD (GitHub Actions `.github/workflows/ci.yml`) | ✅ |
 | Evidencias de validación Sprint 2 (`docs/05-validacion-sprint2/`) | ✅ |
 | Integraciones HTTP (Culqi pagos/devoluciones, Resend, Google OAuth PKCE) | ✅ |
 | Frontend React 19 + TypeScript + Vite (`frontend-peru-premium/`) | ✅ |
-| Producción (Cloudflare / Render / Supabase / R2) | ⏳ |
+| Producción AWS `sa-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, ECR, SSM) | ⏳ (`specs/015-aws-deployment`) |
 
 ---
 
@@ -144,7 +144,7 @@ DMGOTRAVEL busca:
 | 💳 **Culqi** | Sistema externo | Procesa pagos y emite eventos mediante Webhooks. |
 | 🔐 **Google** | Sistema externo | Proporciona autenticación mediante OAuth 2.0 / OpenID Connect. |
 | ✉️ **Resend** | Sistema externo | Envía correos transaccionales y comprobantes. |
-| ☁️ **Cloudflare R2** | Sistema externo | Almacena imágenes y archivos multimedia. |
+| ☁️ **Amazon S3 (Multimedia)** | Servicio AWS (privado, IAM) | Almacena imágenes y archivos multimedia mediante `S3MediaStorage`. |
 | ⚙️ **Background Workers** | Proceso interno | Ejecuta trabajos persistentes y programados dentro del monolito (`IHostedService` + PostgreSQL Outbox). |
 
 📄 [Ver actores del sistema](./docs/01-analisis-de-sistema/01-actores_del_sistema.md)
@@ -213,30 +213,24 @@ El frontend y el backend se despliegan por separado, pero todas las capacidades 
 flowchart LR
 
     USER["👤 Cliente / Administrador"]
+    R53["Amazon Route 53<br/>DNS"]
+    CF["Amazon CloudFront + AWS WAF<br/>CDN · HTTPS · WAF"]
 
-    subgraph FRONT["Frontend"]
-        DNS["Cloudflare DNS<br/>DNS Only"]
-        VERCEL["Vercel<br/>Edge / CDN / Hosting"]
-        REACT["React + TypeScript<br/>Vite"]
-
-        DNS --> VERCEL
-        VERCEL --> REACT
+    subgraph FRONT["Frontend (S3 privado + OAC)"]
+        S3F[("S3 Frontend<br/>React 19 + TypeScript + Vite")]
     end
 
-    subgraph EDGE["Perímetro API"]
-        CF["Cloudflare Proxy<br/>WAF + TLS + DDoS"]
+    subgraph BACK["Backend (VPC 10.20.0.0/16 · sa-east-1)"]
+        ALB["Application Load Balancer<br/>HTTPS · health checks"]
+        EC2["Amazon EC2 (Docker)<br/>ASP.NET Core 10 · Monolito Modular :8080"]
+
+        ALB --> EC2
     end
 
-    subgraph BACK["Backend"]
-        RENDER["Render"]
-        API["ASP.NET Core REST API<br/>Monolito Modular"]
-
-        RENDER --> API
-    end
-
-    subgraph DATA["Persistencia"]
-        DB[("PostgreSQL<br/>Supabase")]
-        R2[("Cloudflare R2<br/>Multimedia")]
+    subgraph DATA["Persistencia y soporte AWS"]
+        DB[("Amazon RDS<br/>PostgreSQL 16 · privado · KMS")]
+        S3M[("Amazon S3<br/>Multimedia privado · IAM")]
+        SM["Secrets Manager & CloudWatch"]
     end
 
     subgraph EXT["Servicios externos"]
@@ -245,28 +239,30 @@ flowchart LR
         GOOGLE["Google OAuth 2.0<br/>OpenID Connect"]
     end
 
-    USER --> DNS
-    REACT -->|"HTTPS / REST / JSON"| CF
-    CF --> RENDER
+    USER --> R53
+    USER -->|"HTTPS (same-origin)"| CF
+    CF -->|"default /*"| S3F
+    CF -->|"/api/* · /health"| ALB
 
-    API --> DB
-    API --> R2
-    API <--> CULQI
-    API --> RESEND
-    API <--> GOOGLE
+    EC2 --> DB
+    EC2 --> S3M
+    EC2 --> SM
+    EC2 <--> CULQI
+    EC2 --> RESEND
+    EC2 <--> GOOGLE
 ```
 
 ### Principios
 
-- frontend desacoplado;
+- frontend desacoplado servido en el mismo origen vía CloudFront;
 - API REST sobre HTTPS/JSON;
 - un único backend de negocio;
 - Monolito Modular;
 - Clean Architecture;
 - CQRS;
-- PostgreSQL como fuente de verdad;
+- PostgreSQL (Amazon RDS) como fuente de verdad;
 - integraciones externas mediante adaptadores;
-- Cloudflare como capa perimetral de la API;
+- Amazon CloudFront + AWS WAF como capa perimetral única;
 - sin API Gateway independiente en V1.
 
 📄 [Arquitectura inicial](./docs/02-arquitectura/arquitectura-inicial.md)
@@ -328,7 +324,7 @@ flowchart TB
     P["Presentation<br/>REST API / JWT / Middleware"]
     A["Application<br/>CQRS / MediatR / Use Cases"]
     D["Domain<br/>Entities / Value Objects / Business Rules"]
-    I["Infrastructure<br/>EF Core / Identity / Culqi / Resend / R2 / Workers"]
+    I["Infrastructure<br/>EF Core / Identity / Culqi / Resend / S3 / Workers"]
 
     P --> A
     A --> D
@@ -343,7 +339,7 @@ flowchart TB
 |---|---|
 | **Domain** | Entidades, Value Objects, invariantes y reglas de negocio. |
 | **Application** | Commands, Queries, handlers, DTOs, validaciones e interfaces. |
-| **Infrastructure** | EF Core, PostgreSQL, autenticación JWT/OAuth, Culqi, Resend, R2, caché Decorator y workers (`BackgroundService`). |
+| **Infrastructure** | EF Core, PostgreSQL, autenticación JWT/OAuth, Culqi, Resend, Amazon S3 (`S3MediaStorage`), caché y workers (`BackgroundService`). |
 | **Presentation** | API REST, autenticación, autorización, middleware, OpenAPI y ProblemDetails. |
 
 ### Regla de dependencia
@@ -355,7 +351,7 @@ Infrastructure ---> Application
 Infrastructure ---> Domain
 ```
 
-`Domain` no debe depender de ASP.NET Core, Entity Framework Core, PostgreSQL, Culqi, Resend, Cloudflare, Vercel o Render.
+`Domain` no debe depender de ASP.NET Core, Entity Framework Core, PostgreSQL, Culqi, Resend ni SDKs de AWS.
 
 📄 [Enfoque arquitectónico](./docs/02-arquitectura/enfoque-arquitectonico.md)
 
@@ -370,7 +366,7 @@ Infrastructure ---> Domain
 | **React** | Biblioteca principal de interfaz. |
 | **TypeScript** | Lenguaje principal del frontend. |
 | **Vite** | Desarrollo, build y empaquetado. |
-| **Vercel** | Hosting y Edge/CDN del frontend. |
+| **Amazon S3 + CloudFront** | Hosting privado (OAC) y CDN del frontend (`ADR-020`). |
 
 ## Backend
 
@@ -390,7 +386,7 @@ Infrastructure ---> Domain
 | Tecnología | Uso |
 |---|---|
 | **PostgreSQL** | Base de datos relacional. |
-| **Supabase** | PostgreSQL gestionado. |
+| **Amazon RDS** | PostgreSQL 16 gestionado en subredes privadas, cifrado con KMS (`ADR-020`). |
 | **Entity Framework Core** | ORM. |
 | **Npgsql** | Proveedor PostgreSQL para .NET. |
 
@@ -399,11 +395,12 @@ Infrastructure ---> Domain
 | Tecnología | Uso |
 |---|---|
 | **Docker** | Contenedor del backend. |
-| **Render** | Hosting del backend. |
-| **Cloudflare DNS** | Administración del dominio. |
-| **Cloudflare Proxy/WAF** | Protección perimetral de la API. |
-| **Cloudflare R2** | Almacenamiento multimedia. |
-| **Vercel** | Hosting y Edge/CDN del frontend. |
+| **Amazon EC2 + ALB** | Hosting del contenedor del monolito (`sa-east-1`, sin SSH público). |
+| **Amazon Route 53** | Administración DNS del dominio. |
+| **Amazon CloudFront + AWS WAF** | CDN, TLS y protección perimetral única para frontend y API. |
+| **Amazon S3 (privado)** | Almacenamiento de frontend (OAC) y multimedia (IAM). |
+| **Secrets Manager & CloudWatch** | Secretos de ejecución, logs centralizados y alarmas. |
+| **GitHub Actions (OIDC) + ECR + SSM** | CI/CD sin claves estáticas, imágenes versionadas por SHA y despliegue remoto. |
 
 ## Integraciones externas
 
@@ -567,30 +564,32 @@ El backend:
 
 ## Secretos
 
-Los secretos se administrarán mediante variables de entorno.
+En AWS (`ADR-020`), los secretos viven en **AWS Secrets Manager** (`dmgotravel/prod/api`) y se inyectan como variables de entorno al contenedor EC2 mediante su rol IAM (las credenciales de AWS para S3/Secrets Manager nunca se pasan como claves estáticas). En desarrollo local se usan variables de entorno o `appsettings.Local.json` (ignorado por Git):
 
 ```text
 ConnectionStrings__DefaultConnection
 
-Jwt__Key
+Jwt__PrivateKeyPem
 Jwt__Issuer
 Jwt__Audience
 
 Culqi__PublicKey
 Culqi__SecretKey
+Culqi__WebhookSecret
 
 Resend__ApiKey
+Resend__WebhookSecret
 
-Google__ClientId
-Google__ClientSecret
+GoogleOAuth__ClientId
+GoogleOAuth__ClientSecret
 
-R2__AccountId
-R2__AccessKeyId
-R2__SecretAccessKey
-R2__BucketName
+Media__Provider=S3
+S3Media__BucketName
+S3Media__Region=sa-east-1
+S3Media__KeyPrefix=media/
 ```
 
-> Nunca deben almacenarse secretos reales en GitHub.
+> Nunca deben almacenarse secretos reales en GitHub ni en imágenes Docker (`RS02`). Ver contrato completo en [`specs/015-aws-deployment/contracts/runtime-config-contract.md`](./specs/015-aws-deployment/contracts/runtime-config-contract.md).
 
 ---
 
@@ -611,10 +610,10 @@ Entity Framework Core
 Npgsql
         |
         v
-PostgreSQL / Supabase
+PostgreSQL 16 / Amazon RDS (privado, TLS)
 ```
 
-El frontend **no accede directamente** a PostgreSQL ni utiliza Supabase como capa directa de datos de negocio.
+El frontend **no accede directamente** a PostgreSQL ni a ningún servicio de datos; todo acceso pasa por la API.
 
 ## Procesos críticos
 
@@ -664,79 +663,29 @@ El objetivo es evitar:
 
 ---
 
-# ☁️ Infraestructura y despliegue
+# ☁️ Infraestructura y despliegue (AWS · `sa-east-1`)
 
-La infraestructura distingue claramente el frontend y la API.
-
-## Frontend
+La infraestructura productiva se despliega en **AWS `sa-east-1` (São Paulo)** según [`ADR-020`](./docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y [`specs/015-aws-deployment/`](./specs/015-aws-deployment/spec.md), sirviendo frontend y API bajo un **único dominio** (*same-origin*):
 
 ```text
-Usuario
-   |
-   v
-dmgotravel.com / www.dmgotravel.com
-   |
-   v
-Cloudflare DNS
-DNS Only
-   |
-   v
-Vercel
-Edge / CDN / Hosting
-   |
-   v
-React + TypeScript
+Usuario -> Amazon Route 53 -> Amazon CloudFront + AWS WAF (HTTPS)
+                                 |-- /* (default)        -> S3 Frontend privado (OAC) -> React + TypeScript
+                                 '-- /api/*, /health     -> Application Load Balancer (HTTPS)
+                                                               |
+                                                               v
+                                                         Amazon EC2 (Docker · ASP.NET Core 10 · :8080)
+                                                               |-- Amazon RDS PostgreSQL 16 (privado, KMS)
+                                                               |-- Amazon S3 Multimedia (privado, IAM)
+                                                               |-- AWS Secrets Manager & CloudWatch
+                                                               '-- Culqi / Resend / Google OAuth 2.0 (vía NAT)
+
+GitHub Actions (OIDC) -> Amazon ECR (SHA) -> AWS Systems Manager -> Amazon EC2
 ```
 
-Para el frontend:
+- **Seguridad perimetral y red**: S3 privado + OAC, RDS en subredes privadas, Security Groups encadenados por origen, IAM de mínimo privilegio, EC2 sin SSH público y secretos solo en Secrets Manager.
+- **Componentes evolutivos**: Redis (`ADR-019`) y RabbitMQ (`ADR-018`) permanecen listos en el código; en v1 AWS se opera en modo `Memory` / `InProcess`.
 
-- Cloudflare administra DNS;
-- Vercel proporciona hosting y Edge/CDN;
-- no se añade inicialmente un proxy Cloudflare delante de Vercel.
-
-## API
-
-```text
-React + TypeScript
-        |
-        v
-api.dmgotravel.com
-        |
-        v
-Cloudflare Proxy
-WAF / TLS / DDoS
-        |
-        v
-Render
-        |
-        v
-ASP.NET Core REST API
-Monolito Modular
-```
-
-Para la API:
-
-- Cloudflare actúa como DNS + Proxy/WAF;
-- Render aloja el contenedor Docker;
-- ASP.NET Core contiene toda la lógica de negocio.
-
-## Datos e integraciones
-
-```text
-ASP.NET Core
-   |
-   +------> PostgreSQL / Supabase
-   |
-   +------> Cloudflare R2
-   |
-   +------> Culqi
-   |
-   +------> Resend
-   |
-   +------> Google OAuth 2.0 / OIDC
-```
-
-📄 [Arquitectura de despliegue](./docs/02-arquitectura/arquitectura-de-despliegue.md)
+📄 [Arquitectura de despliegue](./docs/02-arquitectura/arquitectura-de-despliegue.md) · [Quickstart / Runbook AWS](./specs/015-aws-deployment/quickstart.md) · [Contratos de despliegue](./specs/015-aws-deployment/contracts/)
 
 ---
 
@@ -794,7 +743,7 @@ implement
 converge
 ```
 
-> Las especificaciones SDD están organizadas en `sdd/specs/001`–`013` junto con la constitución y contratos técnicos en `sdd/`.
+> La metodología SDD activa utiliza **GitHub Spec Kit** en `.specify/memory/constitution.md` (`v1.2.0`, alineada con AWS `ADR-020`) y `specs/001`–`015` (índice en [`specs/README.md`](./specs/README.md)). La carpeta `sdd/` se conserva como archivo histórico de análisis, contratos y especificación inicial (`001`–`013`) y aloja el contrato canónico OpenAPI 3.1 (`sdd/diseno/openapi/dmgo-api-v1.yaml`).
 
 ---
 
@@ -824,7 +773,9 @@ DMGoTravelll/
 │
 ├── frontend-peru-premium/          # SPA React 19 + TypeScript + Vite + Vitest + Playwright
 │
-├── sdd/                            # Constitución, contratos, OpenAPI 3.1 y Specs 001–013
+├── .specify/                       # Constitución activa v1.2.0 (AWS ADR-020), feature.json y plantillas Spec Kit
+├── specs/                          # Especificaciones Spec Kit activas (001–015, incl. 015-aws-deployment)
+├── sdd/                            # Archivo histórico SDD (001–013), contratos y OpenAPI 3.1 canónico
 │   ├── auditoria/
 │   ├── contratos/
 │   ├── diseno/openapi/dmgo-api-v1.yaml
@@ -862,7 +813,7 @@ DMGoTravelll/
 | [Arquitectura inicial](./docs/02-arquitectura/arquitectura-inicial.md) | Vista general de la solución. |
 | [Estilo arquitectónico](./docs/02-arquitectura/estilo-arquitectonico.md) | Cliente-Servidor, Monolito Modular, Clean Architecture y CQRS. |
 | [Enfoque arquitectónico](./docs/02-arquitectura/enfoque-arquitectonico.md) | Capas, dependencias y flujo interno. |
-| [Arquitectura de despliegue](./docs/02-arquitectura/arquitectura-de-despliegue.md) | Cloudflare, Vercel, Render, Supabase y servicios externos. |
+| [Arquitectura de despliegue](./docs/02-arquitectura/arquitectura-de-despliegue.md) | AWS `sa-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, Secrets Manager, CloudWatch, ECR, SSM). |
 | [Análisis de BD y caché](./docs/05-validacion-sprint2/01-analisis-bd-y-cache.md) | Índices PostgreSQL 16, `EXPLAIN ANALYZE` y caché Decorator. |
 | [Evidencias de validación Sprint 2](./docs/05-validacion-sprint2/02-evidencias-atributos-calidad.md) | Resultados xUnit, k6 y matriz AC01–AC12. |
 
@@ -875,20 +826,23 @@ DMGoTravelll/
 | **ADR-001** | Monolito Modular con ASP.NET Core | ✅ |
 | **ADR-002** | Clean Architecture | ✅ |
 | **ADR-003** | CQRS + MediatR | ✅ |
-| **ADR-004** | PostgreSQL + Supabase | ✅ |
-| **ADR-005** | Trabajos en segundo plano (implementado con `BackgroundService` + PostgreSQL Outbox) | ✅ |
-| **ADR-006** | Cloudflare R2 | ✅ |
+| **ADR-004** | PostgreSQL + Supabase | 🔁 Parcialmente reemplazada por ADR-020 (RDS) |
+| **ADR-005** | Trabajos en segundo plano (`BackgroundService` + Outbox) | 🔁 Evolucionada por ADR-018 |
+| **ADR-006** | Cloudflare R2 | 🔁 Reemplazada por ADR-020 (Amazon S3) |
 | **ADR-007** | Culqi | ✅ |
 | **ADR-008** | Resend | ✅ |
 | **ADR-009** | Identity + JWT + Google OAuth 2.0 / OIDC | ✅ |
 | **ADR-010** | Borrado lógico | ✅ |
 | **ADR-011** | Snapshots de precios | ✅ |
-| **ADR-012** | React + TypeScript + Vite + Vercel | ✅ |
-| **ADR-013** | Docker + Render | ✅ |
-| **ADR-014** | Cloudflare DNS + Proxy/WAF para la API | ✅ |
+| **ADR-012** | React + TypeScript + Vite + Vercel | 🔁 Parcialmente reemplazada por ADR-020 (S3 + CloudFront) |
+| **ADR-013** | Docker + Render | 🔁 Parcialmente reemplazada por ADR-020 (EC2 + ALB) |
+| **ADR-014** | Cloudflare DNS + Proxy/WAF para la API | 🔁 Reemplazada por ADR-020 (Route 53 + CloudFront + WAF) |
 | **ADR-015** | OpenAPI | ✅ |
 | **ADR-016** | ProblemDetails | ✅ |
 | **ADR-017** | API Gateway independiente | ⏸️ Diferida |
+| **ADR-018** | RabbitMQ + Transactional Outbox (con fallback `InProcess`) | ✅ |
+| **ADR-019** | Redis Caché Distribuida Pública (`RP06` + fail-open) | ✅ |
+| **ADR-020** | Despliegue AWS `sa-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, ECR, SSM, OIDC) | ✅ |
 
 ### API Gateway
 
@@ -899,9 +853,11 @@ La entrada a la API será:
 ```text
 Internet
    |
-Cloudflare
+Amazon CloudFront + AWS WAF
    |
-ASP.NET Core REST API
+Application Load Balancer
+   |
+ASP.NET Core REST API (EC2 Docker)
 ```
 
 La decisión podrá revisarse si en el futuro aparecen:
@@ -941,8 +897,8 @@ La decisión podrá revisarse si en el futuro aparecen:
 
 ## Fase 3 — SDD y diseño técnico
 
-- [x] Crear Constitution (`sdd/constitution.md`).
-- [x] Definir specs por feature (`sdd/specs/001`–`013`).
+- [x] Crear Constitution activa (`.specify/memory/constitution.md` v1.2.0) y archivo histórico (`sdd/constitution.md`).
+- [x] Definir specs por feature (`specs/001`–`015` y línea base histórica `sdd/specs/001`–`013`).
 - [x] Modelo de dominio y modelo entidad-relación (`sdd/diseno/modelo-datos.md`).
 - [x] Diseño de disponibilidad turística e inventario hotelero.
 - [x] Modelo de pagos y devoluciones.
@@ -970,7 +926,7 @@ La decisión podrá revisarse si en el futuro aparecen:
 - [x] Culqi (adaptadores HTTP `CulqiHttpPaymentGateway`, `CulqiHttpRefundGateway` y webhook HMAC).
 - [x] Resend (`ResendHttpEmailSender`, outbox y webhook Svix).
 - [x] Google OAuth 2.0 / OIDC con PKCE (`GoogleOAuthService`).
-- [ ] Cloudflare R2 (actualmente `LocalSandboxMediaStorage` en desarrollo; pendiente adaptador S3/R2 productivo).
+- [ ] Amazon S3 Multimedia (`S3MediaStorage` sobre `IMediaStorage` — `specs/015-aws-deployment`; localmente `LocalSandboxMediaStorage`).
 
 ## Fase 7 — Calidad
 
@@ -986,8 +942,8 @@ La decisión podrá revisarse si en el futuro aparecen:
 - [x] Docker Compose local (PostgreSQL 16).
 - [x] GitHub Actions (`.github/workflows/ci.yml`).
 - [x] Variables de entorno (`.env.example`) y Health Check (`/health`).
-- [x] `Dockerfile` multi-stage (.NET 10, usuario no-root) y `.dockerignore` listos para Render.
-- [ ] Despliegue productivo (Vercel, Render, Supabase, Cloudflare, R2).
+- [x] `Dockerfile` multi-stage (.NET 10, usuario no-root) y `.dockerignore` listos para Amazon ECR / EC2.
+- [ ] Despliegue productivo en AWS `sa-east-1` (`specs/015-aws-deployment`: Terraform, OIDC, ECR, SSM, CloudFront + WAF, S3, ALB, EC2, RDS).
 
 ---
 
@@ -1108,7 +1064,7 @@ Microservicios
 solo si existe una necesidad técnica real
 ```
 
-> Microservicios, API Gateway, Redis, RabbitMQ, Kafka o Kubernetes no forman parte de la primera versión salvo una nueva decisión arquitectónica que los justifique.
+> En la primera versión AWS (`ADR-020`), Redis (`ADR-019`) y RabbitMQ (`ADR-018`) permanecen preparados como componentes evolutivos (modo `Memory` / `InProcess`). Microservicios, API Gateway independiente, Kafka o Kubernetes siguen excluidos salvo una nueva decisión arquitectónica que los justifique.
 
 ---
 

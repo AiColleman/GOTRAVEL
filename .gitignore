@@ -18,6 +18,7 @@
 **/.env.*
 !.env.example
 !**/.env.example
+!frontend-peru-premium/.env.production
 *.local
 **/appsettings.Local.json
 **/appsettings.*.Local.json
