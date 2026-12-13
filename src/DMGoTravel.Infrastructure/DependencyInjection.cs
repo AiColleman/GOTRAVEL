@@ -1,3 +1,6 @@
+using Amazon;
+using Amazon.Extensions.NETCore.Setup;
+using Amazon.S3;
 using DMGoTravel.Application.Common.Idempotency;
 using DMGoTravel.Application.Common.Interfaces;
 using DMGoTravel.Infrastructure.Auth;
@@ -103,7 +106,30 @@ public static class DependencyInjection
         });
         services.AddSingleton<IEmailSender, ResendHttpEmailSender>();
         services.AddSingleton<IWebhookSignatureVerifier, HmacWebhookSignatureVerifier>();
-        services.AddSingleton<IMediaStorage, LocalSandboxMediaStorage>();
+
+        services.Configure<S3MediaOptions>(configuration.GetSection(S3MediaOptions.SectionName));
+        var mediaProvider = configuration["Media:Provider"] ?? "Local";
+        if (string.Equals(mediaProvider, "S3", StringComparison.OrdinalIgnoreCase))
+        {
+            var s3Bucket = configuration["S3Media:BucketName"];
+            if (string.IsNullOrWhiteSpace(s3Bucket))
+            {
+                throw new InvalidOperationException(
+                    "S3Media:BucketName es obligatorio cuando Media:Provider está configurado en S3.");
+            }
+
+            var s3Region = configuration["S3Media:Region"] ?? "sa-east-1";
+            services.AddAWSService<IAmazonS3>(new AWSOptions
+            {
+                Region = RegionEndpoint.GetBySystemName(s3Region)
+            });
+            services.AddSingleton<IMediaStorage, S3MediaStorage>();
+        }
+        else
+        {
+            services.AddSingleton<IMediaStorage, LocalSandboxMediaStorage>();
+        }
+
         services.AddSingleton<IDevEmailTokenStore, DevEmailTokenStore>();
 
         services.Configure<GoogleOAuthOptions>(configuration.GetSection(GoogleOAuthOptions.SectionName));

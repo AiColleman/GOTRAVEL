@@ -1,0 +1,161 @@
+name: Deploy AWS
+
+on:
+  workflow_run:
+    workflows: ["DMGOTRAVEL CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "SHA existente en ECR para rollback o redeploy (vacío = construir HEAD actual)"
+        required: false
+        default: ""
+      deploy_frontend:
+        description: "Reconstruir y publicar el frontend en S3 + invalidar CloudFront"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to AWS (sa-east-1)
+    runs-on: ubuntu-latest
+    environment: production
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+
+    steps:
+      - name: Determine target SHA and mode
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+            echo "is_rollback=false" >> "$GITHUB_OUTPUT"
+            echo "deploy_frontend=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ inputs.image_tag }}" ]; then
+            echo "sha=${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+            echo "is_rollback=true" >> "$GITHUB_OUTPUT"
+            echo "deploy_frontend=${{ inputs.deploy_frontend }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+            echo "is_rollback=false" >> "$GITHUB_OUTPUT"
+            echo "deploy_frontend=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.sha }}
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push API image to ECR
+        if: steps.meta.outputs.is_rollback == 'false'
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          IMAGE_TAG: ${{ steps.meta.outputs.sha }}
+        run: |
+          docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
+          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+      - name: Build and publish Frontend to S3 + invalidate CloudFront
+        if: steps.meta.outputs.deploy_frontend == 'true'
+        env:
+          FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+          VITE_API_BASE_URL: ""
+        run: |
+          cd frontend-peru-premium
+          npm ci
+          npm run build
+          aws s3 sync dist/assets "s3://$FRONTEND_BUCKET/assets" \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync dist "s3://$FRONTEND_BUCKET" \
+            --exclude "assets/*" --exclude "index.html" \
+            --cache-control "public,max-age=86400" --delete
+          aws s3 cp dist/index.html "s3://$FRONTEND_BUCKET/index.html" \
+            --cache-control "no-cache,no-store,must-revalidate"
+          aws cloudfront create-invalidation \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths "/index.html" "/"
+
+      - name: Deploy API container on EC2 via SSM
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          EC2_TARGET_TAG: ${{ vars.EC2_TARGET_TAG }}
+          IMAGE_TAG: ${{ steps.meta.outputs.sha }}
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --region "$AWS_REGION" \
+            --document-name "AWS-RunShellScript" \
+            --targets "Key=tag:Role,Values=$EC2_TARGET_TAG" \
+            --parameters "commands=[\"/opt/dmgotravel/deploy.sh $IMAGE_TAG\"]" \
+            --cloud-watch-output-config "CloudWatchOutputEnabled=true" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM CommandId: $COMMAND_ID"
+
+          for i in $(seq 1 60); do
+            STATUS=$(aws ssm list-command-invocations \
+              --region "$AWS_REGION" \
+              --command-id "$COMMAND_ID" \
+              --details \
+              --query "CommandInvocations[0].Status" \
+              --output text)
+            echo "Poll $i: $STATUS"
+            if [ "$STATUS" = "Success" ]; then
+              break
+            elif [ "$STATUS" = "Failed" ] || [ "$STATUS" = "TimedOut" ] || [ "$STATUS" = "Cancelled" ]; then
+              aws ssm list-command-invocations \
+                --region "$AWS_REGION" \
+                --command-id "$COMMAND_ID" \
+                --details \
+                --query "CommandInvocations[0].CommandPlugins[0].Output" \
+                --output text
+              exit 1
+            fi
+            sleep 10
+          done
+
+          if [ "$STATUS" != "Success" ]; then
+            echo "Timed out waiting for SSM command $COMMAND_ID"
+            exit 1
+          fi
+
+      - name: Smoke tests
+        env:
+          PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+        run: |
+          curl -fsS "$PUBLIC_BASE_URL/health"
+          echo ""
+          curl -fsS "$PUBLIC_BASE_URL/" | grep -q 'id="root"'
+
+      - name: Write deployment summary
+        run: |
+          {
+            echo "## Despliegue AWS completado"
+            echo "- **SHA / Tag**: \`${{ steps.meta.outputs.sha }}\`"
+            echo "- **Imagen**: \`${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ steps.meta.outputs.sha }}\`"
+            echo "- **Frontend desplegado**: \`${{ steps.meta.outputs.deploy_frontend }}\`"
+            echo "- **URL pública**: ${{ vars.PUBLIC_BASE_URL }}"
+          } >> "$GITHUB_STEP_SUMMARY"

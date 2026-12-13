@@ -99,4 +99,26 @@ public class CleanArchitectureTests
         appResult.IsSuccessful.Should().BeTrue(
             "DMGoTravel.Application debe depender únicamente de puertos propios, nunca de StackExchange.Redis ni RabbitMQ.Client.");
     }
+
+    [Fact(DisplayName = "BT-15-A01: Domain y Application no deben referenciar librerías AWS SDK (Amazon.*)")]
+    public void Domain_And_Application_Should_Not_Reference_Aws_Sdk()
+    {
+        var domainAssembly = typeof(DMGoTravel.Domain.Common.Money).Assembly;
+        var appAssembly = typeof(DMGoTravel.Application.DependencyInjection).Assembly;
+
+        var domainResult = Types.InAssembly(domainAssembly)
+            .ShouldNot()
+            .HaveDependencyOn("Amazon")
+            .GetResult();
+
+        var appResult = Types.InAssembly(appAssembly)
+            .ShouldNot()
+            .HaveDependencyOn("Amazon")
+            .GetResult();
+
+        domainResult.IsSuccessful.Should().BeTrue(
+            "DMGoTravel.Domain no puede acoplarse a AWS SDK (ADR-020).");
+        appResult.IsSuccessful.Should().BeTrue(
+            "DMGoTravel.Application debe depender únicamente del puerto IMediaStorage, nunca de Amazon.* (ADR-020).");
+    }
 }

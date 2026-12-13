@@ -117,3 +117,31 @@ jobs:
       - name: Build Frontend (TypeScript + Vite)
         working-directory: frontend-peru-premium
         run: npm run build
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.11.0'
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Validate Bootstrap
+        working-directory: infra/terraform/bootstrap
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Validate Production
+        working-directory: infra/terraform/envs/production
+        run: |
+          terraform init -backend=false
+          terraform validate

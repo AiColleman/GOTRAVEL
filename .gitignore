@@ -46,6 +46,9 @@
 *.tfvars
 !*.tfvars.example
 .terraform/
+**/.terraform/
+tfplan
+*.tfplan
 cdk.out/
 *credentials*.json
 *service-account*.json

@@ -30,9 +30,9 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 - [x] T004 [P] Actualizar `RC11`, `RC16`, `RC18`–`RC20` en docs/01-analisis-de-sistema/05-restricciones.md
 - [x] T005 [P] Actualizar diagrama de contenedores (Render/Vercel/Supabase/R2 → AWS) en docs/04-modelo-C4/Nivel2-DiagramadeContenedores.md y docs/04-modelo-C4/Nivel1-DiagramadeContextodelSistema.md
 - [ ] T006 Bootstrap manual de cuenta: MFA, rol administrador, AWS Budgets (quickstart §0–§1)
-- [ ] T007 Crear infra/terraform/bootstrap/main.tf (bucket de estado `dmgotravel-tfstate-<account>`, versionado, cifrado, BPA) y aplicarlo
-- [ ] T008 [P] Crear esqueleto infra/terraform/envs/production/{backend.tf,providers.tf,variables.tf,main.tf,outputs.tf,production.tfvars.example} con proveedores `aws` (sa-east-1) y `aws.us_east_1` y etiquetas por defecto (`Project`, `Environment`, `ManagedBy`)
-- [ ] T009 [P] Añadir `infra/terraform/**/.terraform/`, `*.tfstate*`, `*.tfvars` (excepto `.example`), `tfplan` a .gitignore
+- [x] T007 Crear infra/terraform/bootstrap/main.tf (bucket de estado `dmgotravel-tfstate-<account>`, versionado, cifrado, BPA) y aplicarlo
+- [x] T008 [P] Crear esqueleto infra/terraform/envs/production/{backend.tf,providers.tf,variables.tf,main.tf,outputs.tf,production.tfvars.example} con proveedores `aws` (sa-east-1) y `aws.us_east_1` y etiquetas por defecto (`Project`, `Environment`, `ManagedBy`)
+- [x] T009 [P] Añadir `infra/terraform/**/.terraform/`, `*.tfstate*`, `*.tfvars` (excepto `.example`), `tfplan` a .gitignore
 
 ---
 
@@ -44,8 +44,8 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 ### Código
 
-- [ ] T010 Añadir `AWSSDK.S3` y `AWSSDK.Extensions.NETCore.Setup` solo a src/DMGoTravel.Infrastructure/DMGoTravel.Infrastructure.csproj
-- [ ] T011 [P] Añadir regla "Domain y Application no referencian `Amazon.*`" en tests/DMGoTravel.ArchitectureTests/CleanArchitectureTests.cs
+- [x] T010 Añadir `AWSSDK.S3` y `AWSSDK.Extensions.NETCore.Setup` solo a src/DMGoTravel.Infrastructure/DMGoTravel.Infrastructure.csproj
+- [x] T011 [P] Añadir regla "Domain y Application no referencian `Amazon.*`" en tests/DMGoTravel.ArchitectureTests/CleanArchitectureTests.cs
 - [x] T012 [P] Ajustar `ForwardedHeadersOptions.ForwardLimit = 2` y actualizar comentario (CloudFront → ALB) en src/DMGoTravel.Api/Program.cs (research R13)
 - [x] T013 [P] Añadir secciones `Media` (`Provider=Local`) y `S3Media` (`BucketName`, `Region=sa-east-1`, `KeyPrefix=media/`) en src/DMGoTravel.Api/appsettings.json
 - [x] T014 [P] Documentar sección AWS (`Media__Provider`, `S3Media__*`, `AuthCookies__SameSite=Lax`, eliminar `R2__*` como obsoletas) en .env.example
@@ -53,8 +53,8 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 ### Red
 
-- [ ] T016 Crear infra/terraform/modules/network (VPC `10.20.0.0/16`, 6 subredes, IGW, NAT, tablas de rutas, endpoint S3, SGs `alb`/`ec2`/`rds` según data-model.md)
-- [ ] T017 Añadir job `terraform` (fmt -check, validate con `-backend=false`, tflint, checkov) sin credenciales en .github/workflows/ci.yml
+- [x] T016 Crear infra/terraform/modules/network (VPC `10.20.0.0/16`, 6 subredes, IGW, NAT, tablas de rutas, endpoint S3, SGs `alb`/`ec2`/`rds` según data-model.md)
+- [x] T017 Añadir job `terraform` (fmt -check, validate con `-backend=false`, tflint, checkov) sin credenciales en .github/workflows/ci.yml
 
 **Checkpoint**: `dotnet test` verde en las tres suites; `terraform validate` verde.
 
@@ -66,14 +66,14 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 **Independent Test**: `/health` 200 desde la instancia con `postgres=healthy`, `Memory`, `InProcess`; RDS inaccesible desde Internet.
 
-- [ ] T018 [US2] Crear infra/terraform/modules/data (KMS, DB subnet group, parameter group `postgres16` con `rds.force_ssl=1`, RDS `db.t4g.micro` con `manage_master_user_password`, backups 7 días, deletion protection)
-- [ ] T019 [P] [US2] Crear infra/terraform/modules/secrets (secreto `dmgotravel/prod/api` sin valor, KMS)
-- [ ] T020 [P] [US2] Crear infra/terraform/modules/cicd: repositorio ECR `dmgotravel-api` (IMMUTABLE, scan on push, lifecycle 20)
-- [ ] T021 [US2] Crear infra/terraform/modules/compute: rol/instance profile EC2 (políticas de cicd-deploy-contract.md §5.4), instancia EC2 AL2023 `t3.small` con IMDSv2 hop 2, EBS cifrado, sin key pair, tag `Role=dmgotravel-api`
-- [ ] T022 [P] [US2] Crear deploy/ec2/user-data.sh (Docker, jq, postgresql16 client, `/opt/dmgotravel/config` desde variables Terraform, `/run/dmgotravel` tmpfs, habilitar docker)
-- [ ] T023 [US2] Crear deploy/ec2/deploy.sh según cicd-deploy-contract.md §4 (validación de SHA, login ECR, env-file desde Secrets Manager con `umask 077`, swap, health 120 s, rollback automático, prune)
-- [ ] T024 [US2] Aplicar módulos network/data/secrets/cicd/compute; crear BD y rol `dmgotravel_app` (quickstart §4); cargar secreto (quickstart §5)
-- [ ] T025 [US2] Primer despliegue manual: build/push de imagen y `deploy.sh <sha>` por SSM; verificar migraciones, `AdminBootstrap` y `/health`
+- [x] T018 [US2] Crear infra/terraform/modules/data (KMS, DB subnet group, parameter group `postgres16` con `rds.force_ssl=1`, RDS `db.t4g.micro` con `manage_master_user_password`, backups 7 días, deletion protection)
+- [x] T019 [P] [US2] Crear infra/terraform/modules/secrets (secreto `dmgotravel/prod/api` sin valor, KMS)
+- [x] T020 [P] [US2] Crear infra/terraform/modules/cicd: repositorio ECR `dmgotravel-api` (IMMUTABLE, scan on push, lifecycle 20)
+- [x] T021 [US2] Crear infra/terraform/modules/compute: rol/instance profile EC2 (políticas de cicd-deploy-contract.md §5.4), instancia EC2 AL2023 `t3.small` con IMDSv2 hop 2, EBS cifrado, sin key pair, tag `Role=dmgotravel-api`
+- [x] T022 [P] [US2] Crear deploy/ec2/user-data.sh (Docker, jq, postgresql16 client, `/opt/dmgotravel/config` desde variables Terraform, `/run/dmgotravel` tmpfs, habilitar docker)
+- [x] T023 [US2] Crear deploy/ec2/deploy.sh según cicd-deploy-contract.md §4 (validación de SHA, login ECR, env-file desde Secrets Manager con `umask 077`, swap, health 120 s, rollback automático, prune)
+- [x] T024 [US2] Aplicar módulos network/data/secrets/cicd/compute; crear BD y rol `dmgotravel_app` (quickstart §4); cargar secreto (quickstart §5)
+- [x] T025 [US2] Primer despliegue manual: build/push de imagen y `deploy.sh <sha>` por SSM; verificar migraciones, `AdminBootstrap` y `/health`
 - [ ] T026 [US2] Verificar escenario 5 (reemplazar contenedor, refresh token sigue válido) y escenario 2 (conexión externa a RDS rechazada)
 
 **Checkpoint**: Backend operativo en la VPC.
@@ -86,13 +86,13 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 **Independent Test**: Navegación del SPA con recarga en ruta profunda, `/health` y `/api/v1/...` vía dominio, `404` de API intacto, acceso directo a S3/ALB denegado.
 
-- [ ] T027 [P] [US1] Crear infra/terraform/modules/storage: bucket frontend (BPA, versionado, policy OAC con `AWS:SourceArn`), bucket multimedia (BPA, versionado, deny no-TLS), bucket logs opcional
-- [ ] T028 [US1] Añadir a modules/compute: ACM sa-east-1 `origin-api.<dominio>`, ALB, target group `/health`, listener 80→443, listener 443 con regla `X-Origin-Verify` y default 403 (edge-routing-contract.md §6)
-- [ ] T029 [P] [US1] Crear infra/terraform/cloudfront-functions/spa-rewrite.js y www-redirect.js (research R3)
-- [ ] T030 [US1] Crear infra/terraform/modules/edge: zona Route 53, ACM us-east-1, OAC, distribución con orígenes y comportamientos de edge-routing-contract.md §1–§2, response headers policy §3, registros Alias apex/www/origin-api
-- [ ] T031 [US1] Añadir WAF Web ACL (scope CLOUDFRONT, us-east-1) con reglas de edge-routing-contract.md §5 en modo `Count`
-- [ ] T032 [US1] Publicar manualmente el primer build del frontend con las cabeceras de caché de §4 e invalidar `/index.html`
-- [ ] T033 [US1] Verificar escenarios 1–5 de US1 y SC-002 (quickstart §11)
+- [x] T027 [P] [US1] Crear infra/terraform/modules/storage: bucket frontend (BPA, versionado, policy OAC con `AWS:SourceArn`), bucket multimedia (BPA, versionado, deny no-TLS), bucket logs opcional
+- [x] T028 [US1] Añadir a modules/compute: ACM sa-east-1 `origin-api.<dominio>`, ALB, target group `/health`, listener 80→443, listener 443 con regla `X-Origin-Verify` y default 403 (edge-routing-contract.md §6)
+- [x] T029 [P] [US1] Crear infra/terraform/cloudfront-functions/spa-rewrite.js y www-redirect.js (research R3)
+- [x] T030 [US1] Crear infra/terraform/modules/edge: zona Route 53, ACM us-east-1, OAC, distribución con orígenes y comportamientos de edge-routing-contract.md §1–§2, response headers policy §3, registros Alias apex/www/origin-api
+- [x] T031 [US1] Añadir WAF Web ACL (scope CLOUDFRONT, us-east-1) con reglas de edge-routing-contract.md §5 en modo `Count`
+- [x] T032 [US1] Publicar manualmente el primer build del frontend con las cabeceras de caché de §4 e invalidar `/index.html`
+- [x] T033 [US1] Verificar escenarios 1–5 de US1 y SC-002 (quickstart §11)
 
 **Checkpoint**: Producción accesible por `https://<dominio>` (o por el dominio de CloudFront antes del corte).
 
@@ -104,10 +104,10 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 **Independent Test**: Subir imagen, reemplazar contenedor, `GET /api/v1/media/{id}` sigue respondiendo; bucket devuelve 403 anónimo.
 
-- [ ] T034 [P] [US3] Crear src/DMGoTravel.Infrastructure/Integrations/S3MediaOptions.cs (`BucketName`, `Region`, `KeyPrefix`)
-- [ ] T035 [US3] Crear src/DMGoTravel.Infrastructure/Integrations/S3MediaStorage.cs implementando `IMediaStorage` sobre `IAmazonS3` (validación de clave igual a `LocalSandboxMediaStorage`, `NoSuchKey`→`null`, `DeleteObject` idempotente, `ContentType` en metadatos) — data-model.md "Mapeo IMediaStorage → S3"
-- [ ] T036 [US3] Registrar `Media:Provider = Local | S3` en src/DMGoTravel.Infrastructure/DependencyInjection.cs (reemplaza el registro fijo de `LocalSandboxMediaStorage`), `AddAWSService<IAmazonS3>()` y guarda de arranque si falta `S3Media:BucketName`
-- [ ] T037 [P] [US3] Crear tests/DMGoTravel.Api.IntegrationTests/S3MediaStorageTests.cs con doble de `IAmazonS3` (save/read/delete, clave inválida, objeto inexistente)
+- [x] T034 [P] [US3] Crear src/DMGoTravel.Infrastructure/Integrations/S3MediaOptions.cs (`BucketName`, `Region`, `KeyPrefix`)
+- [x] T035 [US3] Crear src/DMGoTravel.Infrastructure/Integrations/S3MediaStorage.cs implementando `IMediaStorage` sobre `IAmazonS3` (validación de clave igual a `LocalSandboxMediaStorage`, `NoSuchKey`→`null`, `DeleteObject` idempotente, `ContentType` en metadatos) — data-model.md "Mapeo IMediaStorage → S3"
+- [x] T036 [US3] Registrar `Media:Provider = Local | S3` en src/DMGoTravel.Infrastructure/DependencyInjection.cs (reemplaza el registro fijo de `LocalSandboxMediaStorage`), `AddAWSService<IAmazonS3>()` y guarda de arranque si falta `S3Media:BucketName`
+- [x] T037 [P] [US3] Crear tests/DMGoTravel.Api.IntegrationTests/S3MediaStorageTests.cs con doble de `IAmazonS3` (save/read/delete, clave inválida, objeto inexistente)
 - [ ] T038 [US3] Desplegar con `Media__Provider=S3` y verificar escenarios 1–4 de US3 y SC-006
 
 ---
@@ -118,8 +118,8 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 **Independent Test**: Merge a `main` despliega el SHA; `workflow_dispatch` con SHA anterior hace rollback.
 
-- [ ] T039 [US4] Añadir a modules/cicd el OIDC provider de GitHub y el rol `dmgotravel-prod-gha-deploy` (trust y permisos de cicd-deploy-contract.md §5.1–§5.3)
-- [ ] T040 [US4] Crear .github/workflows/deploy-aws.yml según cicd-deploy-contract.md §1–§3 (workflow_run + workflow_dispatch, concurrency, environment production, OIDC, ECR, S3 sync, invalidación, SSM send-command con espera, smoke tests, step summary)
+- [x] T039 [US4] Añadir a modules/cicd el OIDC provider de GitHub y el rol `dmgotravel-prod-gha-deploy` (trust y permisos de cicd-deploy-contract.md §5.1–§5.3)
+- [x] T040 [US4] Crear .github/workflows/deploy-aws.yml según cicd-deploy-contract.md §1–§3 (workflow_run + workflow_dispatch, concurrency, environment production, OIDC, ECR, S3 sync, invalidación, SSM send-command con espera, smoke tests, step summary)
 - [ ] T041 [US4] Configurar environment `production` y variables en GitHub (quickstart §6)
 - [ ] T042 [US4] Verificar escenarios 1–5 de US4 (incluido fallo provocado de `/health` → rollback automático) y SC-004
 - [x] T043 [P] [US4] Añadir sección "Despliegue en AWS" con enlaces a quickstart y contratos en README.md
@@ -132,7 +132,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 **Independent Test**: Error visible en CloudWatch; alerta al detener el contenedor.
 
-- [ ] T044 [US5] Crear infra/terraform/modules/observability (log group 30 días, SNS + email, alarmas de data-model.md)
+- [x] T044 [US5] Crear infra/terraform/modules/observability (log group 30 días, SNS + email, alarmas de data-model.md)
 - [ ] T045 [US5] Verificar escenarios 1–3 de US5 y SC-007
 
 ---
