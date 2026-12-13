@@ -5,16 +5,21 @@ import {
   ArrowRight,
   CalendarRange,
   CheckCircle2,
+  ClipboardList,
   Clock,
+  Compass,
   Download,
   Eye,
   FileCheck2,
+  Hotel,
   MailCheck,
   MailWarning,
   RefreshCw,
   RotateCcw,
   Search,
   Sparkles,
+  TrendingUp,
+  Users,
   Wallet,
   X,
   XCircle,
@@ -51,6 +56,10 @@ import {
   PaginationControls,
   StatusPill,
 } from '../../components/ui/EditorialPrimitives';
+import {
+  RankingBarsList,
+  TourismAnalyticsPanel,
+} from '../../components/admin/AdminVisualAnalytics';
 
 // ============================================================================
 // DATOS DE VISTA PREVIA COMPARTIDOS ENTRE RESERVAS, DEVOLUCIONES Y CORREOS
@@ -705,62 +714,132 @@ export const AdminReportsPage: React.FC = () => {
   };
 
   const s = report.summary;
+  const touristShare =
+    parseDecimal(s.contractedTotal) > 0
+      ? Math.round((parseDecimal(s.contractedTouristTotal) / parseDecimal(s.contractedTotal)) * 100)
+      : 0;
+
+  const applyDatePreset = (preset: 'thisMonth' | 'last30' | 'q4' | 'year2026') => {
+    const today = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    if (preset === 'year2026') {
+      setFrom('2026-01-01');
+      setTo('2026-12-31');
+      return;
+    }
+    if (preset === 'q4') {
+      setFrom('2026-10-01');
+      setTo('2026-12-31');
+      return;
+    }
+    if (preset === 'thisMonth') {
+      const start = new Date(today.getFullYear(), today.getMonth(), 1);
+      const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      setFrom(toIso(start));
+      setTo(toIso(end));
+      return;
+    }
+    const start30 = new Date(today.getTime() - 30 * 24 * 3600 * 1000);
+    setFrom(toIso(start30));
+    setTo(toIso(today));
+  };
 
   return (
-    <div className="space-y-7">
-      {/* Cabecera Ejecutiva */}
-      <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[#E5DDD0]">
-        <div className="space-y-1">
-          <h1 className="font-editorial text-3xl sm:text-4xl font-medium text-[#12232E]">
-            Reportes Financieros y PDF Oficial
-          </h1>
-          <p className="text-xs sm:text-sm text-[#5C6B73] max-w-2xl">
-            Consulta las ventas contratadas por experiencia y hotel aliado, revisa los cobros
-            confirmados en Soles y descarga el informe oficial en PDF.
-          </p>
-        </div>
+    <div className="space-y-7 animate-fade-in">
+      {/* Cabecera Ejecutiva Estilo Operador Turístico */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#12232E] via-[#182F3E] to-[#10202B] text-[#FAF7F2] p-6 sm:p-7 border border-[#243B4A] shadow-sm">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#B84A27]/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-[#C89B54]/12 blur-3xl"
+        />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <StatusPill status={report.pdfStatus} size="md" />
+        <div className="relative flex flex-wrap items-start justify-between gap-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6C080]">
+                <TrendingUp className="w-3 h-3" />
+                Centro de Inteligencia Turística
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1B5E4A]/35 border border-[#4F9A82]/30 text-[11px] font-medium text-[#D2EFE4]">
+                <Clock className="w-3 h-3" />
+                Corte: {formatLimaDateTime(report.referenceAt)} (PET)
+              </span>
+            </div>
 
-          {report.pdfStatus !== 'ready' && (
+            <h1 className="font-editorial text-3xl sm:text-4xl font-medium text-white tracking-tight">
+              Reportes Financieros y PDF Oficial
+            </h1>
+            <p className="text-xs sm:text-sm text-[#FAF7F2]/80 leading-relaxed">
+              Consulta las ventas contratadas por experiencia y hotel aliado, analiza el mix
+              comercial en Soles y descarga el informe oficial en PDF.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 self-center">
+            <StatusPill status={report.pdfStatus} size="md" />
+
+            {report.pdfStatus !== 'ready' && (
+              <button
+                type="button"
+                disabled={requestingPdf}
+                onClick={() => void handleRequestPdf()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/18 text-white text-xs font-bold transition-colors cursor-pointer backdrop-blur-xs"
+              >
+                <FileCheck2 className="w-4 h-4 text-[#E6C080]" />
+                {requestingPdf ? 'Preparando PDF...' : 'Preparar PDF de esta consulta'}
+              </button>
+            )}
+
             <button
               type="button"
-              disabled={requestingPdf}
-              onClick={() => void handleRequestPdf()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#D2C6B4] bg-white hover:border-[#12232E] text-[#12232E] text-xs font-bold transition-colors cursor-pointer"
+              disabled={downloadingPdf}
+              onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#B84A27] hover:bg-[#943618] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
             >
-              <FileCheck2 className="w-4 h-4 text-[#B84A27]" />
-              {requestingPdf ? 'Preparando PDF...' : 'Preparar PDF de esta consulta'}
+              <Download className="w-4 h-4 text-[#FBF4E4]" />
+              {downloadingPdf ? 'Descargando...' : 'Descargar PDF Oficial'}
             </button>
-          )}
-
-          <button
-            type="button"
-            disabled={downloadingPdf}
-            onClick={() => void handleDownloadPdf()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#12232E] hover:bg-[#B84A27] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
-          >
-            <Download className="w-4 h-4 text-[#C89B54]" />
-            {downloadingPdf ? 'Descargando...' : 'Descargar PDF Oficial'}
-          </button>
+          </div>
         </div>
       </div>
 
-      {/* Buscador de Período y Filtros */}
+      {/* Buscador de Período y Filtros con Atajos de Temporada */}
       <form
         onSubmit={handleGenerateSnapshot}
-        className="hairline-card rounded-2xl p-5 bg-white space-y-4"
+        className="hairline-card rounded-2xl p-5 bg-white space-y-4 shadow-[0_1px_2px_rgba(18,35,46,0.04)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-[#12232E] inline-flex items-center gap-1.5">
-            <CalendarRange className="w-4 h-4 text-[#B84A27]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-bold text-[#12232E] inline-flex items-center gap-2">
+            <span className="w-7 h-7 rounded-lg bg-[#F7EAE4] text-[#B84A27] flex items-center justify-center">
+              <CalendarRange className="w-4 h-4" />
+            </span>
             Selecciona el rango de fechas a consultar
           </span>
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5C6B73]">
-            <Clock className="w-3.5 h-3.5 text-[#1B5E4A]" />
-            Último corte: <strong className="text-[#12232E]">{formatLimaDateTime(report.referenceAt)}</strong> (Hora de Perú)
-          </span>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[#5C6B73] mr-1 hidden sm:inline">Atajos:</span>
+            {[
+              { key: 'thisMonth' as const, label: 'Este mes' },
+              { key: 'last30' as const, label: 'Últimos 30 días' },
+              { key: 'q4' as const, label: 'Temporada Q4' },
+              { key: 'year2026' as const, label: 'Año 2026' },
+            ].map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => applyDatePreset(p.key)}
+                className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#F3EDE2] border border-[#E5DDD0] hover:border-[#C89B54] text-[11px] font-semibold text-[#12232E] transition-colors cursor-pointer"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
@@ -849,7 +928,7 @@ export const AdminReportsPage: React.FC = () => {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#B84A27] hover:bg-[#943618] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#B84A27] hover:bg-[#943618] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
             >
               <Search className="w-4 h-4" />
               {busy ? 'Consultando...' : 'Generar reporte'}
@@ -858,7 +937,7 @@ export const AdminReportsPage: React.FC = () => {
         </div>
       </form>
 
-      {/* Indicadores Principales del Período */}
+      {/* Indicadores Principales del Período (KPI Cards Ejecutivas) */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-[#12232E]">
@@ -870,57 +949,94 @@ export const AdminReportsPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="hairline-card rounded-2xl p-5 bg-white">
-            <span className="text-xs font-medium text-[#5C6B73]">
-              Total contratado ({s.contractedCurrency || 'PEN'})
-            </span>
-            <strong className="block font-editorial text-3xl text-[#12232E] mt-1.5 tabular-nums">
+          <div className="hairline-card hairline-card-hover rounded-2xl p-5 bg-white relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#B84A27] to-[#C89B54]" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#5C6B73]">
+                Total contratado ({s.contractedCurrency || 'PEN'})
+              </span>
+              <span className="w-8 h-8 rounded-xl bg-[#F7EAE4] text-[#B84A27] flex items-center justify-center shrink-0">
+                <Wallet className="w-4 h-4" />
+              </span>
+            </div>
+            <strong className="block font-editorial text-3xl text-[#12232E] mt-2 tabular-nums">
               {formatPen(s.contractedTotal)}
             </strong>
-            <p className="text-[11px] text-[#1B5E4A] font-medium mt-1.5">
+            <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#E7F3EE] overflow-hidden">
+              <div
+                className="h-full bg-[#B84A27] rounded-full transition-all duration-500"
+                style={{ width: `${touristShare}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-[#1B5E4A] font-medium mt-2">
               Tours: {formatPen(s.contractedTouristTotal)} · Hoteles: {formatPen(s.contractedLodgingTotal)}
             </p>
           </div>
 
-          <div className="hairline-card rounded-2xl p-5 bg-white">
-            <span className="text-xs font-medium text-[#5C6B73]">Reservas registradas</span>
-            <strong className="block font-editorial text-3xl text-[#12232E] mt-1.5 tabular-nums">
+          <div className="hairline-card hairline-card-hover rounded-2xl p-5 bg-white relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1 bg-[#12232E]" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#5C6B73]">Reservas registradas</span>
+              <span className="w-8 h-8 rounded-xl bg-[#EEF2F5] text-[#12232E] flex items-center justify-center shrink-0">
+                <ClipboardList className="w-4 h-4" />
+              </span>
+            </div>
+            <strong className="block font-editorial text-3xl text-[#12232E] mt-2 tabular-nums">
               {s.totalReservations}
             </strong>
-            <p className="text-[11px] text-[#5C6B73] mt-1.5">
+            <p className="text-[11px] text-[#5C6B73] mt-2">
               Órdenes creadas entre {formatLimaDate(s.from)} y {formatLimaDate(s.to)}
             </p>
           </div>
 
-          <div className="hairline-card rounded-2xl p-5 bg-white">
-            <span className="text-xs font-medium text-[#5C6B73]">Estado de las reservas</span>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-2.5 text-xs tabular-nums">
-              <span className="text-[#855814]">
+          <div className="hairline-card hairline-card-hover rounded-2xl p-5 bg-white relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1 bg-[#1B5E4A]" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#5C6B73]">Estado de las reservas</span>
+              <span className="w-8 h-8 rounded-xl bg-[#E7F3EE] text-[#1B5E4A] flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-3 text-xs tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-[#855814]">
+                <span className="w-2 h-2 rounded-full bg-[#C89B54]" />
                 Pendientes: <strong>{s.pendingCount}</strong>
               </span>
-              <span className="text-[#15523F]">
+              <span className="inline-flex items-center gap-1.5 text-[#15523F]">
+                <span className="w-2 h-2 rounded-full bg-[#1B5E4A]" />
                 Confirmadas: <strong>{s.confirmedCount}</strong>
               </span>
-              <span className="text-[#1D4663]">
+              <span className="inline-flex items-center gap-1.5 text-[#1D4663]">
+                <span className="w-2 h-2 rounded-full bg-[#1D4663]" />
                 Completadas: <strong>{s.completedCount}</strong>
               </span>
-              <span className="text-[#8E2B17]">
+              <span className="inline-flex items-center gap-1.5 text-[#8E2B17]">
+                <span className="w-2 h-2 rounded-full bg-[#B84A27]" />
                 Canceladas: <strong>{s.cancelledCount}</strong>
               </span>
             </div>
           </div>
 
-          <div className="hairline-card rounded-2xl p-5 bg-white">
-            <span className="text-xs font-medium text-[#5C6B73]">Viajeros en experiencias</span>
-            <strong className="block font-editorial text-3xl text-[#12232E] mt-1.5 tabular-nums">
+          <div className="hairline-card hairline-card-hover rounded-2xl p-5 bg-white relative overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-1 bg-[#C89B54]" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#5C6B73]">Viajeros en experiencias</span>
+              <span className="w-8 h-8 rounded-xl bg-[#FBF4E4] text-[#855814] flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </span>
+            </div>
+            <strong className="block font-editorial text-3xl text-[#12232E] mt-2 tabular-nums">
               {s.totalTravelers}
             </strong>
-            <p className="text-[11px] text-[#5C6B73] mt-1.5">
+            <p className="text-[11px] text-[#5C6B73] mt-2">
               Total de pasajeros en tours y paquetes
             </p>
           </div>
         </div>
       </section>
+
+      {/* Analítica Visual: Donut Mix Comercial + Salud Operativa + Indicadores Turísticos */}
+      <TourismAnalyticsPanel summary={s} />
 
       {/* Movimientos de Caja Confirmados */}
       <section className="space-y-3">
@@ -935,20 +1051,43 @@ export const AdminReportsPage: React.FC = () => {
         </div>
 
         {s.financialMovements.length === 0 ? (
-          <div className="hairline-card rounded-2xl p-5 bg-white text-xs text-[#5C6B73]">
-            No se registran cobros confirmados ni devoluciones ejecutadas en este rango de fechas.
+          <div className="hairline-card rounded-2xl p-5 bg-white flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <span className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] text-[#5C6B73] flex items-center justify-center shrink-0">
+                <Wallet className="w-5 h-5" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-[#12232E]">
+                  Sin cobros confirmados ni devoluciones ejecutadas en este rango de fechas
+                </p>
+                <p className="text-[11px] text-[#5C6B73] mt-0.5">
+                  Las reservas en estado pendiente aparecerán aquí cuando el cliente complete su pago en Culqi.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/admin/reservas"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D2C6B4] bg-[#FAF7F2] hover:border-[#12232E] text-xs font-bold text-[#12232E] transition-colors"
+            >
+              Revisar reservas pendientes
+              <ArrowRight className="w-3.5 h-3.5 text-[#B84A27]" />
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {s.financialMovements.map((mov) => {
+              const paymentsVal = parseDecimal(mov.confirmedPayments);
+              const refundsVal = parseDecimal(mov.executedRefunds);
+              const grossVolume = paymentsVal + refundsVal;
+              const paymentsPct = grossVolume > 0 ? Math.round((paymentsVal / grossVolume) * 100) : 100;
               const isNegative = parseDecimal(mov.netDifference) < 0;
               return (
                 <div
                   key={mov.currency}
-                  className={`rounded-2xl p-5 border ${
+                  className={`rounded-2xl p-5 border shadow-[0_1px_2px_rgba(18,35,46,0.04)] ${
                     isNegative
                       ? 'bg-[#FBECE9]/50 border-[#EABCB3]'
-                      : 'bg-[#E7F3EE]/60 border-[#B6DEC9]'
+                      : 'bg-gradient-to-br from-[#E7F3EE]/80 to-[#FFFCF8] border-[#B6DEC9]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -966,12 +1105,22 @@ export const AdminReportsPage: React.FC = () => {
                   >
                     {formatCurrencyAmount(mov.netDifference, mov.currency)}
                   </strong>
-                  <div className="flex flex-wrap gap-4 text-xs text-[#12232E] mt-2 tabular-nums">
-                    <span>
+
+                  <div className="mt-3 h-2 w-full rounded-full bg-[#FBECE9] overflow-hidden flex">
+                    <div
+                      className="h-full bg-[#1B5E4A] transition-all duration-500"
+                      style={{ width: `${paymentsPct}%` }}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 text-xs text-[#12232E] mt-2.5 tabular-nums">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#1B5E4A]" />
                       Cobros recibidos ({mov.paymentCount}):{' '}
                       <strong>{formatCurrencyAmount(mov.confirmedPayments, mov.currency)}</strong>
                     </span>
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#B84A27]" />
                       Devoluciones pagadas ({mov.refundCount}):{' '}
                       <strong>{formatCurrencyAmount(mov.executedRefunds, mov.currency)}</strong>
                     </span>
@@ -983,87 +1132,54 @@ export const AdminReportsPage: React.FC = () => {
         )}
       </section>
 
-      {/* Desglose por Experiencia y por Hotel Aliado */}
+      {/* Desglose Visual con Barras de Ranking por Experiencia y por Hotel Aliado */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="hairline-card rounded-2xl p-6 bg-white space-y-4">
-          <div>
-            <h2 className="font-editorial text-2xl text-[#12232E]">
-              Ventas por Tour y Paquete
-            </h2>
-            <p className="text-xs text-[#5C6B73]">
-              Importe correspondiente a las experiencias turísticas reservadas.
-            </p>
-          </div>
-          {s.byOffer.length === 0 ? (
-            <p className="text-xs text-[#5C6B73]">Sin reservas para los filtros elegidos.</p>
-          ) : (
-            <div className="space-y-2.5">
-              {s.byOffer.map((o) => (
-                <div
-                  key={o.offerId}
-                  className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-[#12232E]">{o.offerName}</p>
-                    <p className="text-[11px] text-[#5C6B73] mt-0.5">
-                      {o.offerType === 'package' ? 'Paquete' : 'Tour'} · {o.reservations} reservas ·{' '}
-                      {o.travelers} viajeros
-                    </p>
-                  </div>
-                  <strong className="font-bold text-[#12232E] tabular-nums">
-                    {formatCurrencyAmount(o.touristSubtotal, o.currency)}
-                  </strong>
-                </div>
-              ))}
+        <div className="hairline-card rounded-2xl p-6 bg-white space-y-4 shadow-[0_1px_2px_rgba(18,35,46,0.04)]">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#B84A27]">
+                <Compass className="w-3.5 h-3.5" />
+                Ranking de Experiencias
+              </span>
+              <h2 className="font-editorial text-2xl text-[#12232E] mt-0.5">
+                Ventas por Tour y Paquete
+              </h2>
+              <p className="text-xs text-[#5C6B73]">
+                Importe correspondiente a las experiencias turísticas reservadas.
+              </p>
             </div>
-          )}
+            <span className="px-2.5 py-1 rounded-full bg-[#F7EAE4] text-[#943618] text-[11px] font-bold tabular-nums shrink-0">
+              {s.byOffer.length} {s.byOffer.length === 1 ? 'ítem' : 'ítems'}
+            </span>
+          </div>
+          <RankingBarsList kind="offer" summary={s} />
         </div>
 
-        <div className="hairline-card rounded-2xl p-6 bg-white space-y-4">
-          <div>
-            <h2 className="font-editorial text-2xl text-[#12232E]">
-              Alojamiento por Hotel Aliado
-            </h2>
-            <p className="text-xs text-[#5C6B73]">
-              Reservas del período que incluyeron estadía en nuestros hoteles de Ayacucho.
-            </p>
-          </div>
-          {s.byHotel.length === 0 ? (
-            <p className="text-xs text-[#5C6B73]">
-              Ninguna reserva del período incluyó alojamiento aliado.
-            </p>
-          ) : (
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Desglose de alojamiento por hotel aliado"
-              className="space-y-2 max-h-[380px] overflow-y-auto pr-1"
-            >
-              {s.byHotel.map((h) => (
-                <div
-                  key={h.hotelId}
-                  className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-[#12232E]">{h.hotelName}</p>
-                    <p className="text-[11px] text-[#5C6B73] mt-0.5">
-                      {h.reservations}{' '}
-                      {h.reservations === 1 ? 'reserva con estadía' : 'reservas con estadía'}
-                    </p>
-                  </div>
-                  <strong className="font-bold text-[#1B5E4A] tabular-nums">
-                    {formatCurrencyAmount(h.lodgingSubtotal, h.currency)}
-                  </strong>
-                </div>
-              ))}
+        <div className="hairline-card rounded-2xl p-6 bg-white space-y-4 shadow-[0_1px_2px_rgba(18,35,46,0.04)]">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#1B5E4A]">
+                <Hotel className="w-3.5 h-3.5" />
+                Red Hotelera Aliada
+              </span>
+              <h2 className="font-editorial text-2xl text-[#12232E] mt-0.5">
+                Alojamiento por Hotel Aliado
+              </h2>
+              <p className="text-xs text-[#5C6B73]">
+                Reservas del período que incluyeron estadía en nuestros hoteles de Ayacucho.
+              </p>
             </div>
-          )}
+            <span className="px-2.5 py-1 rounded-full bg-[#E7F3EE] text-[#15523F] text-[11px] font-bold tabular-nums shrink-0">
+              {s.byHotel.length} {s.byHotel.length === 1 ? 'hotel' : 'hoteles'}
+            </span>
+          </div>
+          <RankingBarsList kind="hotel" summary={s} />
         </div>
       </div>
 
       {/* Tabla de Reservas Incluidas en el Reporte */}
-      <div className="hairline-card rounded-2xl bg-white overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E5DDD0] flex flex-wrap items-center justify-between gap-2">
+      <div className="hairline-card rounded-2xl bg-white overflow-hidden shadow-[0_1px_2px_rgba(18,35,46,0.04)]">
+        <div className="px-6 py-4 border-b border-[#E5DDD0] bg-[#FFFCF8] flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-[#12232E]">
               Detalle de reservas del reporte ({rowsTotal})
@@ -1072,6 +1188,9 @@ export const AdminReportsPage: React.FC = () => {
               Vista protegida sin datos personales de viajeros; el PDF incluye todas las filas del período.
             </p>
           </div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#E5DDD0] text-[11px] font-semibold text-[#5C6B73]">
+            Página {rowsPage} · {rows.length} visibles
+          </span>
         </div>
         <div
           tabIndex={0}
@@ -1086,30 +1205,41 @@ export const AdminReportsPage: React.FC = () => {
                 <th className="px-5 py-3">Fecha de creación</th>
                 <th className="px-5 py-3">Experiencia</th>
                 <th className="px-5 py-3">Hotel aliado</th>
+                <th className="px-5 py-3 text-center">Viajeros</th>
                 <th className="px-5 py-3">Estado</th>
                 <th className="px-5 py-3 text-right">Tour</th>
                 <th className="px-5 py-3 text-right">Hotel</th>
                 <th className="px-5 py-3 text-right">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5DDD0]">
+            <tbody className="divide-y divide-[#EFE8DC]">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-8 text-center text-[#5C6B73]">
+                  <td colSpan={9} className="px-5 py-10 text-center text-[#5C6B73]">
                     No se encontraron reservas en este período con los filtros aplicados.
                   </td>
                 </tr>
               ) : (
                 rows.map((r) => (
-                  <tr key={r.reservationId} className="hover:bg-[#FAF7F2]/60 transition-colors">
+                  <tr key={r.reservationId} className="hover:bg-[#FAF7F2]/80 transition-colors">
                     <td className="px-5 py-3.5 font-mono font-bold text-[#12232E] whitespace-nowrap">
-                      {r.reservationNumber}
+                      <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] border border-[#E5DDD0]">
+                        {r.reservationNumber}
+                      </span>
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap text-[#5C6B73]">
                       {formatLimaDateTime(r.createdAt)}
                     </td>
-                    <td className="px-5 py-3.5 font-medium text-[#12232E]">{r.offerName}</td>
-                    <td className="px-5 py-3.5 text-[#5C6B73]">{r.hotelName || 'Sin hotel'}</td>
+                    <td className="px-5 py-3.5 font-semibold text-[#12232E]">{r.offerName}</td>
+                    <td className="px-5 py-3.5 text-[#5C6B73]">
+                      {r.hotelName || <span className="text-[#8B98A0] italic">Sin hotel</span>}
+                    </td>
+                    <td className="px-5 py-3.5 text-center whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FBF4E4] text-[#855814] font-bold text-[11px] tabular-nums">
+                        <Users className="w-3 h-3" />
+                        {r.travelers}
+                      </span>
+                    </td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <StatusPill status={r.status} size="sm" />
                     </td>

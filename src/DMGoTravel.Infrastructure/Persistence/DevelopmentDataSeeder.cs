@@ -441,7 +441,248 @@ public static class DevelopmentDataSeeder
 
         if (includeOfficialHotelsCatalog)
         {
+            await SeedRegionalAyacuchoOffersAsync(db, now, cancellationToken);
             await SeedOfficialHotelsCatalogAsync(db, mediaStorage, clock, now, useStaticFrontendAssets: false, cancellationToken);
+        }
+    }
+
+    private sealed record SeedOfferItineraryDef(int Day, string Title, string Description);
+
+    private sealed record SeedRegionalOfferDef(
+        OfferType Type,
+        string Name,
+        string Description,
+        int DurationDays,
+        decimal PriceNormal,
+        decimal? PriceDiscounted,
+        string Conditions,
+        string StorageKey,
+        string ImageUrl,
+        int Capacity,
+        SeedOfferItineraryDef[] Itinerary);
+
+    private static readonly SeedRegionalOfferDef[] OfficialRegionalAyacuchoOffers =
+    [
+        // --- TOURS REGIONALES DE AYACUCHO ---
+        new(
+            OfferType.Tour,
+            "Huamanga Virreinal, Talleres de Piedra & Ruta Wari",
+            "Un recorrido íntimo por las casonas señoriales de Huamanga, los maestros talladores de alabastro andino, la antigua metrópoli imperial Wari y el pueblo histórico de Quinua.",
+            1, 215.00m, 185.00m,
+            "Incluye Guía Oficial de Turismo DIRCETUR, ingresos culturales y transporte climatizado.\nCancelación sin penalidad mientras tu reserva permanezca pendiente de pago.",
+            "dev/ayacucho-huamanga-wari.jpg", "https://media.example.test/ayacucho-huamanga-wari.jpg", 16,
+            [
+                new(1, "Centro Histórico de Huamanga, Complejo Wari y Santuario de Quinua",
+                    "08:30 Encuentro en el Portal de la Constitución · Casonas coloniales, talleres de piedra de Huamanga, Ciudadela Wari y Pampa de Ayacucho.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Santuario Inca de Vilcashuamán, Ushnu Imperial & Bosque de Titankas",
+            "Viaje hacia el corazón administrativo del Tahuantinsuyo en el sur de Ayacucho: el Templo del Sol, la piedra de vaticinio, Laguna Pumaqocha y las monumentales Puyas de Raimondi en Vischongo.",
+            1, 195.00m, null,
+            "Boleto arqueológico integral y movilidad turística certificada incluidos.",
+            "dev/ayacucho-vilcashuaman-titanka.jpg", "https://media.example.test/ayacucho-vilcashuaman-titanka.jpg", 14,
+            [
+                new(1, "Vischongo, Laguna Pumaqocha (Intihuatana) y Pirámide Ceremonial de Vilcashuamán",
+                    "Jornada cultural completa con acompañamiento histórico especializado.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Aguas Turquesas de Millpu & Cañón de Circamarca Full Day",
+            "Explora las 20 pozas escalonadas de color turquesa esmeralda en Circamarca (Víctor Fajardo), el ojo de agua natural y las cascadas ocultas del cañón de Millpu.",
+            1, 145.00m, 120.00m,
+            "Incluye movilidad turística ida y vuelta desde Plaza Mayor de Huamanga.\nGuía Oficial DIRCETUR, bastones de trekking y botiquín de altura.",
+            "dev/ayacucho-millpu-circamarca.jpg", "https://media.example.test/ayacucho-millpu-circamarca.jpg", 18,
+            [
+                new(1, "Huamanga, Comunidad de Circamarca, Pozas Turquesas y Ojo de Agua de Millpu",
+                    "07:30 Salida desde Huamanga · Caminata panorámica por el cañón, 20 piscinas turquesas, cascadas y almuerzo típico.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Cataratas de Cangallo: Pumapaqcha, Batán y Qorimaqma Full Day",
+            "Circuito natural por la provincia histórica de Cangallo visitando tres caídas de agua cristalina rodeadas de vegetación andina, el puente colgante de Wawapuquio y pozas naturales.",
+            1, 130.00m, null,
+            "Incluye transporte turístico, ingresos comunales y acompañamiento de guía certificado.",
+            "dev/ayacucho-cangallo-cataratas.jpg", "https://media.example.test/ayacucho-cangallo-cataratas.jpg", 16,
+            [
+                new(1, "Puente Wawapuquio, Catarata Pumapaqcha, Batán y Qorimaqma",
+                    "08:00 Salida hacia Cangallo · Recorrido por las tres cataratas andinas y almuerzo campestre.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Cañones de Qorihuillca & Cueva de Pikimachay (Aventura Andina)",
+            "Recorre las grietas estrechas y paredes rojizas del cañón natural de Qorihuillca, descubre el vestigio humano más antiguo de los Andes en Pikimachay y visita el mirador de Acuchimay.",
+            1, 110.00m, null,
+            "Incluye casco de seguridad, linterna frontal y guía especializado en trekking de cañón.",
+            "dev/ayacucho-qorihuillca-pikimachay.jpg", "https://media.example.test/ayacucho-qorihuillca-pikimachay.jpg", 14,
+            [
+                new(1, "Cueva de Pikimachay, Laberinto de Qorihuillca y Mirador de Acuchimay",
+                    "08:30 Partida · Exploración de Pikimachay, travesía por Qorihuillca y atardecer sobre Huamanga.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Huanta: La Esmeralda de los Andes, Luricocha & Lagunas de Razuhuillca",
+            "Descubre el valle frutícola de Luricocha, degusta miel orgánica, paltas y licores artesanales, recorre el centro de Huanta y asciende al mirador de las lagunas altoandinas de Razuhuillca.",
+            1, 125.00m, null,
+            "Incluye degustación de productos regionales en Luricocha y movilidad climatizada.",
+            "dev/ayacucho-huanta-luricocha.jpg", "https://media.example.test/ayacucho-huanta-luricocha.jpg", 16,
+            [
+                new(1, "Valle de Luricocha, Plaza de Huanta y Circuito de Lagunas Razuhuillca",
+                    "08:00 Salida hacia el norte de Ayacucho · Fincas frutícolas, ciudad de Huanta y lagunas altoandinas.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Pueblo Pintor de Sarhua, Tablas Ancestrales & Mirador del Río Pampas",
+            "Inmersión cultural en la comunidad de Sarhua (Patrimonio Cultural de la Nación): taller con artistas de las tradicionales Tablas de Sarhua, textilería local y vistas del cañón del Pampas.",
+            1, 165.00m, null,
+            "Incluye taller demostrativo con maestros pintores de Sarhua y aporte directo a la comunidad.",
+            "dev/ayacucho-sarhua-tablas.jpg", "https://media.example.test/ayacucho-sarhua-tablas.jpg", 14,
+            [
+                new(1, "Ruta del Río Pampas, Talleres de Tablas de Sarhua y Gastronomía Local",
+                    "07:00 Salida desde Huamanga · Recepción en Sarhua, taller artístico, almuerzo comunal y mirador del valle.")
+            ]),
+        new(
+            OfferType.Tour,
+            "Reserva Nacional Pampa Galeras, Vicuñas & Valle del Sondondo 2D/1N",
+            "Travesía por el sur de Ayacucho hacia el santuario de la vicuña en Pampa Galeras, las andenerías vivas de Andamarca y el mirador de cóndores del Valle del Sondondo.",
+            2, 380.00m, null,
+            "Unidad de alta montaña con oxígeno medicinal y guía naturalista.",
+            "dev/ayacucho-pampa-galeras-sondondo.jpg", "https://media.example.test/ayacucho-pampa-galeras-sondondo.jpg", 12,
+            [
+                new(1, "Reserva Nacional Pampa Galeras y Avistamiento de Vicuñas",
+                    "Recorrido interpretativo por la puna de Lucanas y traslado al Valle del Sondondo."),
+                new(2, "Andenerías de Andamarca, Mirador de Cóndores y Retorno",
+                    "Amanecer sobre terrazas preincas activas, avistamiento del cóndor andino y retorno escénico.")
+            ]),
+
+        // --- PAQUETES MULTIDÍA DE LA REGIÓN AYACUCHO ---
+        new(
+            OfferType.Package,
+            "Ayacucho Esencial: Huamanga, Aguas Turquesas & Vilcashuamán 3D/2N",
+            "Tres jornadas equilibradas entre arte virreinal, pozas naturales color turquesa en Circamarca y arquitectura imperial inca, ideal para vincular con cualquiera de los 9 hoteles aliados en Ayacucho.",
+            3, 670.00m, 590.00m,
+            "Traslados aeropuerto o terminal terrestre incluidos en Ayacucho.\nPermite sumar cualquiera de los 9 hoteles aliados de DM GO TRAVEL en una misma reserva.",
+            "dev/paquete-ayacucho-esencial.jpg", "https://media.example.test/paquete-ayacucho-esencial.jpg", 16,
+            [
+                new(1, "Recepción en Huamanga, Ruta Colonial, Wari y Quinua", "Bienvenida y patrimonio histórico."),
+                new(2, "Cañón de Circamarca y Pozas Turquesas de Millpu", "Senderismo paisajístico y almuerzo regional."),
+                new(3, "Vilcashuamán, Pumaqocha y Retorno", "Cierre arqueológico y traslado de salida.")
+            ]),
+        new(
+            OfferType.Package,
+            "Escapada Fin de Semana en Huamanga & Aguas Turquesas 2D/1N",
+            "El programa perfecto para un fin de semana en Ayacucho: historia virreinal de Huamanga, Wari y Quinua el primer día, y las paradisíacas Aguas Turquesas de Millpu el segundo día.",
+            2, 360.00m, 320.00m,
+            "Incluye traslados aeropuerto/terminal en Huamanga, ingresos y guía oficial.\nCompatible con cualquiera de nuestros 9 hoteles aliados en Ayacucho.",
+            "dev/paquete-ayacucho-escapada-2d.jpg", "https://media.example.test/paquete-ayacucho-escapada-2d.jpg", 18,
+            [
+                new(1, "Recepción en Huamanga, City Tour Colonial, Wari y Quinua", "Recorrido patrimonial y talleres de piedra de Huamanga."),
+                new(2, "Aguas Turquesas de Millpu y Traslado de Salida", "Caminata por el cañón de Circamarca y retorno puntual.")
+            ]),
+        new(
+            OfferType.Package,
+            "Ayacucho Aventura Total: Millpu, Cataratas de Cangallo & Qorihuillca 3D/2N",
+            "Tres días de pura naturaleza y adrenalina en la región: las pozas turquesas de Millpu, el circuito de tres cataratas en Cangallo y los cañones rojizos de Qorihuillca.",
+            3, 560.00m, 490.00m,
+            "Incluye equipo de seguridad para Qorihuillca, ingresos comunales y movilidad turística.\nPermite consolidar 2 noches en cualquiera de los 9 hoteles aliados en Ayacucho.",
+            "dev/paquete-ayacucho-aventura-3d.jpg", "https://media.example.test/paquete-ayacucho-aventura-3d.jpg", 16,
+            [
+                new(1, "Cañones de Qorihuillca, Pikimachay y Mirador de Acuchimay", "Jornada de aventura y geología andina."),
+                new(2, "Aguas Turquesas de Millpu (Circamarca)", "Senderismo fotográfico por las 20 pozas esmeralda."),
+                new(3, "Cataratas de Cangallo: Pumapaqcha, Batán y Qorimaqma", "Circuito de cascadas y retorno a Huamanga.")
+            ]),
+        new(
+            OfferType.Package,
+            "Gran Circuito Ayacucho Inolvidable 4D/3N (Huamanga, Millpu, Cangallo & Vilcashuamán)",
+            "Nuestra experiencia insignia más completa de la región Ayacucho: combina patrimonio virreinal, imperio Wari, Aguas Turquesas de Millpu, Cataratas de Cangallo y el santuario inca de Vilcashuamán.",
+            4, 850.00m, 740.00m,
+            "Incluye traslados IN/OUT en Ayacucho, boletos turísticos integrales y guía oficial DIRCETUR.\nCombínalo con 3 noches en tu hotel aliado favorito en una sola reserva.",
+            "dev/paquete-ayacucho-gran-circuito-4d.jpg", "https://media.example.test/paquete-ayacucho-gran-circuito-4d.jpg", 16,
+            [
+                new(1, "Huamanga Virreinal, Complejo Wari y Pampa de Ayacucho (Quinua)", "Historia, arquitectura colonial y talleres de piedra."),
+                new(2, "Aguas Turquesas de Millpu y Cañón de Circamarca", "Día completo en las pozas naturales turquesas."),
+                new(3, "Cataratas de Cangallo (Pumapaqcha, Batán y Qorimaqma)", "Naturaleza viva y gastronomía regional."),
+                new(4, "Santuario Inca de Vilcashuamán, Pumaqocha y Titankas", "Cierre imperial y traslado de despedida.")
+            ]),
+        new(
+            OfferType.Package,
+            "Ayacucho Místico y Artesanal: Huamanga, Sarhua & Huanta 3D/2N",
+            "Ruta de autor dedicada al arte popular y las tradiciones vivas de Ayacucho: retablos y piedra de Huamanga, las ancestrales Tablas de Sarhua y el valle frutícola de Huanta y Luricocha.",
+            3, 540.00m, null,
+            "Incluye visitas privadas a talleres de maestros artesanos en Santa Ana, Quinua y Sarhua.\nOpcional: suma 2 noches de estadía en hoteles aliados en el centro histórico de Huamanga.",
+            "dev/paquete-ayacucho-mistico-sarhua-3d.jpg", "https://media.example.test/paquete-ayacucho-mistico-sarhua-3d.jpg", 14,
+            [
+                new(1, "Barrio Artesanal de Santa Ana, Retablos, Wari y Quinua", "Encuentro con maestros de arte popular ayacuchano."),
+                new(2, "Pueblo Pintor de Sarhua y Taller de Tablas Ancestrales", "Jornada vivencial en Víctor Fajardo y almuerzo comunitario."),
+                new(3, "Valle de Luricocha, Huanta y Lagunas de Razuhuillca", "Agroturismo, degustaciones y retorno a Huamanga.")
+            ])
+    ];
+
+    private static async Task SeedRegionalAyacuchoOffersAsync(
+        ApplicationDbContext db,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var existingKeys = await db.Offers
+            .AsNoTracking()
+            .Where(o => o.DeletedAtUtc == null)
+            .Select(o => o.NormalizedKey)
+            .ToHashSetAsync(cancellationToken);
+
+        var added = false;
+        var baseDate = new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, 13, 0, 0, DateTimeKind.Utc);
+        var departureOffsets = new[] { 7, 14, 28 };
+
+        foreach (var def in OfficialRegionalAyacuchoOffers)
+        {
+            var normalized = def.Name.Trim().ToUpperInvariant();
+            if (existingKeys.Contains(normalized))
+            {
+                continue;
+            }
+
+            var offer = Offer.Create(
+                def.Type,
+                def.Name,
+                def.Description,
+                def.DurationDays,
+                DurationUnit.Days,
+                Money.Create(def.PriceNormal),
+                def.Conditions,
+                def.PriceDiscounted.HasValue ? Money.Create(def.PriceDiscounted.Value) : null);
+
+            foreach (var day in def.Itinerary)
+            {
+                offer.AddItineraryDay(new OfferItineraryDay(day.Day, day.Title, day.Description));
+            }
+
+            var effectivePrice = def.PriceDiscounted ?? def.PriceNormal;
+            foreach (var offset in departureOffsets)
+            {
+                var start = baseDate.AddDays(offset);
+                var end = def.DurationDays <= 1
+                    ? start.AddHours(10)
+                    : start.AddDays(def.DurationDays - 1).AddHours(10);
+                offer.AddDeparture(new TourDeparture(0, start, end, def.Capacity, Money.Create(effectivePrice)));
+            }
+
+            offer.AddImage(MediaAsset.CreateForOffer(
+                def.StorageKey,
+                def.ImageUrl,
+                "image/jpeg",
+                2048,
+                "main",
+                0,
+                0));
+
+            offer.Activate();
+            db.Offers.Add(offer);
+            added = true;
+        }
+
+        if (added)
+        {
+            await db.SaveChangesAsync(cancellationToken);
         }
     }
 
@@ -458,6 +699,7 @@ public static class DevelopmentDataSeeder
         var db = services.GetRequiredService<ApplicationDbContext>();
         var clock = services.GetRequiredService<IDateTimeProvider>();
         var mediaStorage = useStaticFrontendAssets ? null : services.GetService<IMediaStorage>();
+        await SeedRegionalAyacuchoOffersAsync(db, clock.UtcNow, cancellationToken);
         await SeedOfficialHotelsCatalogAsync(
             db,
             mediaStorage,

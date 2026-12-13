@@ -218,10 +218,27 @@ function pickLocalFallback(
     return fleet[Math.abs(seedIndex) % fleet.length]!;
   }
 
-  if (lower.includes('millpu') || lower.includes('vilcashuam') || lower.includes('titanka')) {
+  if (
+    lower.includes('millpu') ||
+    lower.includes('vilcashuam') ||
+    lower.includes('titanka') ||
+    lower.includes('cangallo') ||
+    lower.includes('pumapaqcha') ||
+    lower.includes('catarata')
+  ) {
     return PERU_ASSETS.ayacuchoAlt;
   }
-  if (lower.includes('ayacucho') || lower.includes('huamanga') || lower.includes('wari') || lower.includes('qorihuillca')) {
+  if (
+    lower.includes('ayacucho') ||
+    lower.includes('huamanga') ||
+    lower.includes('wari') ||
+    lower.includes('qorihuillca') ||
+    lower.includes('pikimachay') ||
+    lower.includes('huanta') ||
+    lower.includes('sarhua') ||
+    lower.includes('pampa galeras') ||
+    lower.includes('sondondo')
+  ) {
     return PERU_ASSETS.ayacucho;
   }
   if (lower.includes('colca') || lower.includes('cóndor') || lower.includes('condor')) {
@@ -283,6 +300,14 @@ export function inferDestination(text: string): string {
     lower.includes('millpu') ||
     lower.includes('vilcashuam') ||
     lower.includes('qorihuillca') ||
+    lower.includes('pikimachay') ||
+    lower.includes('cangallo') ||
+    lower.includes('pumapaqcha') ||
+    lower.includes('huanta') ||
+    lower.includes('luricocha') ||
+    lower.includes('sarhua') ||
+    lower.includes('pampa galeras') ||
+    lower.includes('sondondo') ||
     lower.includes('wari') ||
     lower.includes('emadi') ||
     lower.includes('plaza mayor') ||
@@ -776,6 +801,319 @@ export const SHOWCASE_TOURS: CatalogOfferDetailDto[] = [
       },
     ],
   },
+  {
+    id: '00000000-0000-4000-8000-000000000107',
+    type: 'tour',
+    name: 'Aguas Turquesas de Millpu & Cañón de Circamarca Full Day',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Naturaleza & Fotografía',
+    badgeHint: 'Más Vendido',
+    nextDepartureHint: '12 cupos disponibles',
+    description:
+      'Explora las 20 pozas escalonadas de color turquesa esmeralda en Circamarca (Víctor Fajardo), el ojo de agua natural y las cascadas ocultas del cañón de Millpu.',
+    price: '120.00',
+    originalPriceHint: '145.00',
+    currency: 'PEN',
+    durationDays: 1,
+    images: [
+      { id: 'img-mp-1', url: PERU_ASSETS.ayacuchoAlt, isPrimary: true, version: 1 },
+      { id: 'img-mp-2', url: PERU_ASSETS.ayacucho, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye movilidad turística ida y vuelta desde Plaza Mayor de Huamanga.',
+      'Guía Oficial de Turismo DIRCETUR, bastones de trekking y botiquín de altura.',
+      'Se recomienda calzado con cocada y abrigo cortaviento para la mañana.',
+    ],
+    itinerary: [
+      {
+        day: 1,
+        title: 'Huamanga, Comunidad de Circamarca, Pozas Turquesas y Ojo de Agua de Millpu',
+        description:
+          '07:30 Salida desde Huamanga · 10:30 Inicio de caminata panorámica por el cañón · 11:30 Recorrido por las 20 piscinas turquesas y cascada · 14:30 Almuerzo típico a base de trucha · 19:00 Retorno.',
+      },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000271',
+        startDate: '2026-12-19T12:30:00Z',
+        endDate: '2026-12-19T23:30:00Z',
+        price: '120.00',
+        currency: 'PEN',
+        capacity: 18,
+        available: 12,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000272',
+        startDate: '2026-12-26T12:30:00Z',
+        endDate: '2026-12-26T23:30:00Z',
+        price: '125.00',
+        currency: 'PEN',
+        capacity: 18,
+        available: 15,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000273',
+        startDate: '2027-01-09T12:30:00Z',
+        endDate: '2027-01-09T23:30:00Z',
+        price: '120.00',
+        currency: 'PEN',
+        capacity: 18,
+        available: 16,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000108',
+    type: 'tour',
+    name: 'Cataratas de Cangallo: Pumapaqcha, Batán y Qorimaqma Full Day',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Aventura & Cascadas',
+    badgeHint: 'Ruta Regional',
+    nextDepartureHint: '14 cupos disponibles',
+    description:
+      'Circuito natural por la provincia histórica de Cangallo visitando tres caídas de agua cristalina rodeadas de vegetación andina, el puente colgante de Wawapuquio y pozas naturales.',
+    price: '130.00',
+    currency: 'PEN',
+    durationDays: 1,
+    images: [
+      { id: 'img-cg-1', url: PERU_ASSETS.ayacuchoAlt, isPrimary: true, version: 1 },
+      { id: 'img-cg-2', url: PERU_ASSETS.colca, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye transporte turístico, ingresos comunales y acompañamiento de guía certificado.',
+      'Llevar ropa de cambio ligera y repelente natural.',
+    ],
+    itinerary: [
+      {
+        day: 1,
+        title: 'Puente Wawapuquio, Catarata Pumapaqcha, Batán y Qorimaqma',
+        description:
+          '08:00 Salida hacia Cangallo · 10:30 Catarata Pumapaqcha · 12:00 Catarata Batán y Qorimaqma · 14:30 Almuerzo campestre en Cangallo · 18:30 Retorno a Huamanga.',
+      },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000274',
+        startDate: '2026-12-20T13:00:00Z',
+        endDate: '2026-12-20T23:30:00Z',
+        price: '130.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 14,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000275',
+        startDate: '2027-01-10T13:00:00Z',
+        endDate: '2027-01-10T23:30:00Z',
+        price: '130.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 15,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000109',
+    type: 'tour',
+    name: 'Cañones de Qorihuillca & Cueva de Pikimachay (Aventura Andina)',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Trekking & Geología',
+    badgeHint: 'Adrenalina',
+    nextDepartureHint: '10 cupos disponibles',
+    description:
+      'Recorre las grietas estrechas y paredes rojizas del cañón natural de Qorihuillca, descubre el vestigio humano más antiguo de los Andes en Pikimachay y visita el mirador de Acuchimay.',
+    price: '110.00',
+    currency: 'PEN',
+    durationDays: 1,
+    images: [
+      { id: 'img-qh-1', url: PERU_ASSETS.ayacucho, isPrimary: true, version: 1 },
+      { id: 'img-qh-2', url: PERU_ASSETS.colca, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye casco de seguridad, linterna frontal y guía especializado en trekking de cañón.',
+      'Apto para viajeros desde 10 años con condición física básica.',
+    ],
+    itinerary: [
+      {
+        day: 1,
+        title: 'Cueva de Pikimachay, Laberinto de Qorihuillca y Mirador de Acuchimay',
+        description:
+          '08:30 Partida · 09:30 Exploración de Pikimachay · 11:30 Travesía fotográfica por las grietas de Qorihuillca · 16:00 Atardecer panorámico sobre Huamanga.',
+      },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000276',
+        startDate: '2026-12-21T13:30:00Z',
+        endDate: '2026-12-21T22:00:00Z',
+        price: '110.00',
+        currency: 'PEN',
+        capacity: 14,
+        available: 10,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000277',
+        startDate: '2027-01-17T13:30:00Z',
+        endDate: '2027-01-17T22:00:00Z',
+        price: '110.00',
+        currency: 'PEN',
+        capacity: 14,
+        available: 13,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000110',
+    type: 'tour',
+    name: 'Huanta: La Esmeralda de los Andes, Luricocha & Lagunas de Razuhuillca',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Paisaje & Agroturismo',
+    nextDepartureHint: '15 cupos disponibles',
+    description:
+      'Descubre el valle frutícola de Luricocha, degusta miel orgánica, paltas y licores artesanales, recorre el centro de Huanta y asciende al mirador de las lagunas altoandinas de Razuhuillca.',
+    price: '125.00',
+    currency: 'PEN',
+    durationDays: 1,
+    images: [
+      { id: 'img-ht-1', url: PERU_ASSETS.ayacucho, isPrimary: true, version: 1 },
+      { id: 'img-ht-2', url: PERU_ASSETS.ayacuchoAlt, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye degustación de productos regionales en Luricocha y movilidad climatizada.',
+    ],
+    itinerary: [
+      {
+        day: 1,
+        title: 'Valle de Luricocha, Plaza de Huanta y Circuito de Lagunas Razuhuillca',
+        description:
+          '08:00 Salida hacia el norte de Ayacucho · 09:30 Fincas frutícolas en Luricocha · 11:30 Ciudad de Huanta · 14:00 Lagunas de Razuhuillca · 18:00 Retorno.',
+      },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000278',
+        startDate: '2026-12-22T13:00:00Z',
+        endDate: '2026-12-22T23:00:00Z',
+        price: '125.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 15,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000279',
+        startDate: '2027-01-18T13:00:00Z',
+        endDate: '2027-01-18T23:00:00Z',
+        price: '125.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 16,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000111',
+    type: 'tour',
+    name: 'Pueblo Pintor de Sarhua, Tablas Ancestrales & Mirador del Río Pampas',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Turismo Vivencial',
+    badgeHint: 'Patrimonio Vivo',
+    nextDepartureHint: '11 cupos disponibles',
+    description:
+      'Inmersión cultural en la comunidad de Sarhua (Patrimonio Cultural de la Nación): taller con artistas de las tradicionales Tablas de Sarhua, textilería local y vistas espectaculares del cañón del Pampas.',
+    price: '165.00',
+    currency: 'PEN',
+    durationDays: 1,
+    images: [
+      { id: 'img-sh-1', url: PERU_ASSETS.ayacucho, isPrimary: true, version: 1 },
+      { id: 'img-sh-2', url: PERU_ASSETS.hotels.casaRustica, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye taller demostrativo con maestros pintores de Sarhua y aporte directo a la comunidad.',
+    ],
+    itinerary: [
+      {
+        day: 1,
+        title: 'Ruta del Río Pampas, Talleres de Tablas de Sarhua y Gastronomía Local',
+        description:
+          '07:00 Salida desde Huamanga · 10:30 Recepción en Sarhua y taller artístico · 13:30 Almuerzo comunal · 15:30 Mirador del valle y retorno.',
+      },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000280',
+        startDate: '2026-12-27T12:00:00Z',
+        endDate: '2026-12-27T23:30:00Z',
+        price: '165.00',
+        currency: 'PEN',
+        capacity: 14,
+        available: 11,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000281',
+        startDate: '2027-01-24T12:00:00Z',
+        endDate: '2027-01-24T23:30:00Z',
+        price: '165.00',
+        currency: 'PEN',
+        capacity: 14,
+        available: 12,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000112',
+    type: 'tour',
+    name: 'Reserva Nacional Pampa Galeras, Vicuñas & Valle del Sondondo 2D/1N',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Ecoturismo Sur Ayacucho',
+    badgeHint: 'Expedición',
+    nextDepartureHint: '8 cupos disponibles',
+    description:
+      'Travesía por el sur de Ayacucho hacia el santuario de la vicuña en Pampa Galeras, las andenerías vivas de Andamarca y el mirador de cóndores del Valle del Sondondo.',
+    price: '380.00',
+    currency: 'PEN',
+    durationDays: 2,
+    images: [
+      { id: 'img-pg-1', url: PERU_ASSETS.colca, isPrimary: true, version: 1 },
+      { id: 'img-pg-2', url: PERU_ASSETS.ayacuchoAlt, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Unidad 4x4/Sprinter de alta montaña con oxígeno medicinal y guía naturalista.',
+    ],
+    itinerary: [
+      {
+        day: 1,
+        title: 'Reserva Nacional Pampa Galeras y Avistamiento de Vicuñas',
+        description:
+          'Recorrido interpretativo por la puna de Lucanas, centro de interpretación y traslado al Valle del Sondondo.',
+      },
+      {
+        day: 2,
+        title: 'Andenerías de Andamarca, Mirador de Cóndores y Retorno',
+        description:
+          'Amanecer sobre terrazas preincas activas, avistamiento del cóndor andino y retorno escénico.',
+      },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000282',
+        startDate: '2026-12-28T11:00:00Z',
+        endDate: '2026-12-29T23:00:00Z',
+        price: '380.00',
+        currency: 'PEN',
+        capacity: 12,
+        available: 8,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000283',
+        startDate: '2027-01-23T11:00:00Z',
+        endDate: '2027-01-24T23:00:00Z',
+        price: '380.00',
+        currency: 'PEN',
+        capacity: 12,
+        available: 10,
+      },
+    ],
+  },
 ];
 
 export const SHOWCASE_PACKAGES: CatalogOfferDetailDto[] = [
@@ -928,6 +1266,201 @@ export const SHOWCASE_PACKAGES: CatalogOfferDetailDto[] = [
         currency: 'PEN',
         capacity: 16,
         available: 10,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000113',
+    type: 'package',
+    name: 'Escapada Fin de Semana en Huamanga & Aguas Turquesas 2D/1N',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Escapada Express',
+    badgeHint: 'Ideal Feriados',
+    nextDepartureHint: '14 cupos disponibles',
+    description:
+      'El programa perfecto para un fin de semana en Ayacucho: historia virreinal de Huamanga, Wari y Quinua el primer día, y las paradisíacas Aguas Turquesas de Millpu el segundo día.',
+    price: '320.00',
+    originalPriceHint: '360.00',
+    currency: 'PEN',
+    durationDays: 2,
+    images: [
+      { id: 'img-p2d-1', url: PERU_ASSETS.ayacucho, isPrimary: true, version: 1 },
+      { id: 'img-p2d-2', url: PERU_ASSETS.ayacuchoAlt, isPrimary: false, version: 1 },
+      { id: 'img-p2d-3', url: PERU_ASSETS.hotels.internazionale, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye traslados aeropuerto/terminal en Huamanga, ingresos y guía oficial.',
+      'Compatible con cualquiera de nuestros 9 hoteles aliados en Ayacucho.',
+    ],
+    itinerary: [
+      { day: 1, title: 'Recepción en Huamanga, City Tour Colonial, Wari y Quinua', description: 'Recorrido patrimonial y talleres de piedra de Huamanga.' },
+      { day: 2, title: 'Aguas Turquesas de Millpu y Traslado de Salida', description: 'Caminata por el cañón de Circamarca y retorno puntual.' },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000284',
+        startDate: '2026-12-19T12:00:00Z',
+        endDate: '2026-12-20T23:00:00Z',
+        price: '320.00',
+        currency: 'PEN',
+        capacity: 18,
+        available: 14,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000285',
+        startDate: '2027-01-09T12:00:00Z',
+        endDate: '2027-01-10T23:00:00Z',
+        price: '320.00',
+        currency: 'PEN',
+        capacity: 18,
+        available: 16,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000114',
+    type: 'package',
+    name: 'Ayacucho Aventura Total: Millpu, Cataratas de Cangallo & Qorihuillca 3D/2N',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Naturaleza & Aventura',
+    badgeHint: '-12% Aventura',
+    nextDepartureHint: '11 cupos disponibles',
+    description:
+      'Tres días de pura naturaleza y adrenalina en la región: las pozas turquesas de Millpu, el circuito de tres cataratas en Cangallo y los cañones rojizos de Qorihuillca.',
+    price: '490.00',
+    originalPriceHint: '560.00',
+    currency: 'PEN',
+    durationDays: 3,
+    images: [
+      { id: 'img-pav-1', url: PERU_ASSETS.ayacuchoAlt, isPrimary: true, version: 1 },
+      { id: 'img-pav-2', url: PERU_ASSETS.colca, isPrimary: false, version: 1 },
+      { id: 'img-pav-3', url: PERU_ASSETS.hotels.rivera, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye equipo de seguridad para Qorihuillca, ingresos comunales y movilidad turística.',
+      'Permite consolidar 2 noches en cualquiera de los 9 hoteles aliados en Ayacucho.',
+    ],
+    itinerary: [
+      { day: 1, title: 'Cañones de Qorihuillca, Pikimachay y Mirador de Acuchimay', description: 'Jornada de aventura y geología andina.' },
+      { day: 2, title: 'Aguas Turquesas de Millpu (Circamarca)', description: 'Senderismo fotográfico por las 20 pozas esmeralda.' },
+      { day: 3, title: 'Cataratas de Cangallo: Pumapaqcha, Batán y Qorimaqma', description: 'Circuito de cascadas y retorno a Huamanga.' },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000286',
+        startDate: '2026-12-20T12:00:00Z',
+        endDate: '2026-12-22T23:00:00Z',
+        price: '490.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 11,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000287',
+        startDate: '2027-01-15T12:00:00Z',
+        endDate: '2027-01-17T23:00:00Z',
+        price: '490.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 14,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000115',
+    type: 'package',
+    name: 'Gran Circuito Ayacucho Inolvidable 4D/3N (Huamanga, Millpu, Cangallo & Vilcashuamán)',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Gran Recorrido Regional',
+    badgeHint: 'Todo Ayacucho',
+    nextDepartureHint: '10 cupos disponibles',
+    description:
+      'Nuestra experiencia insignia más completa de la región Ayacucho: combina patrimonio virreinal, imperio Wari, Aguas Turquesas de Millpu, Cataratas de Cangallo y el santuario inca de Vilcashuamán.',
+    price: '740.00',
+    originalPriceHint: '850.00',
+    currency: 'PEN',
+    durationDays: 4,
+    images: [
+      { id: 'img-p4d-1', url: PERU_ASSETS.ayacucho, isPrimary: true, version: 1 },
+      { id: 'img-p4d-2', url: PERU_ASSETS.ayacuchoAlt, isPrimary: false, version: 1 },
+      { id: 'img-p4d-3', url: PERU_ASSETS.hotels.condeduque, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye traslados IN/OUT en Ayacucho, boletos turísticos integrales y guía oficial DIRCETUR.',
+      'Combínalo con 3 noches en tu hotel aliado favorito en una sola reserva.',
+    ],
+    itinerary: [
+      { day: 1, title: 'Huamanga Virreinal, Complejo Wari y Pampa de Ayacucho (Quinua)', description: 'Historia, arquitectura colonial y talleres de piedra.' },
+      { day: 2, title: 'Aguas Turquesas de Millpu y Cañón de Circamarca', description: 'Día completo en las pozas naturales turquesas.' },
+      { day: 3, title: 'Cataratas de Cangallo (Pumapaqcha, Batán y Qorimaqma)', description: 'Naturaleza viva y gastronomía regional.' },
+      { day: 4, title: 'Santuario Inca de Vilcashuamán, Pumaqocha y Titankas', description: 'Cierre imperial y traslado de despedida.' },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000288',
+        startDate: '2026-12-23T12:00:00Z',
+        endDate: '2026-12-26T23:00:00Z',
+        price: '740.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 10,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000289',
+        startDate: '2027-01-14T12:00:00Z',
+        endDate: '2027-01-17T23:00:00Z',
+        price: '740.00',
+        currency: 'PEN',
+        capacity: 16,
+        available: 13,
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000116',
+    type: 'package',
+    name: 'Ayacucho Místico y Artesanal: Huamanga, Sarhua & Huanta 3D/2N',
+    destinationHint: 'Ayacucho',
+    categoryHint: 'Cultura & Artesanía Viva',
+    badgeHint: 'Edición Cultural',
+    nextDepartureHint: '12 cupos disponibles',
+    description:
+      'Ruta de autor dedicada al arte popular y las tradiciones vivas de Ayacucho: retablos y piedra de Huamanga, las ancestrales Tablas de Sarhua y el valle frutícola de Huanta y Luricocha.',
+    price: '540.00',
+    currency: 'PEN',
+    durationDays: 3,
+    images: [
+      { id: 'img-pma-1', url: PERU_ASSETS.ayacucho, isPrimary: true, version: 1 },
+      { id: 'img-pma-2', url: PERU_ASSETS.hotels.casaRustica, isPrimary: false, version: 1 },
+      { id: 'img-pma-3', url: PERU_ASSETS.hotels.sumaqPlaza, isPrimary: false, version: 1 },
+    ],
+    conditions: [
+      'Incluye visitas privadas a talleres de maestros artesanos en Santa Ana, Quinua y Sarhua.',
+      'Opcional: suma 2 noches de estadía en hoteles aliados en el centro histórico de Huamanga.',
+    ],
+    itinerary: [
+      { day: 1, title: 'Barrio Artesanal de Santa Ana, Retablos, Wari y Quinua', description: 'Encuentro con maestros de arte popular ayacuchano.' },
+      { day: 2, title: 'Pueblo Pintor de Sarhua y Taller de Tablas Ancestrales', description: 'Jornada vivencial en Víctor Fajardo y almuerzo comunitario.' },
+      { day: 3, title: 'Valle de Luricocha, Huanta y Lagunas de Razuhuillca', description: 'Agroturismo, degustaciones y retorno a Huamanga.' },
+    ],
+    departures: [
+      {
+        id: '00000000-0000-4000-8000-000000000290',
+        startDate: '2026-12-26T12:00:00Z',
+        endDate: '2026-12-28T23:00:00Z',
+        price: '540.00',
+        currency: 'PEN',
+        capacity: 14,
+        available: 12,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000291',
+        startDate: '2027-01-21T12:00:00Z',
+        endDate: '2027-01-23T23:00:00Z',
+        price: '540.00',
+        currency: 'PEN',
+        capacity: 14,
+        available: 14,
       },
     ],
   },

@@ -246,9 +246,9 @@ export const AdminEditorialLayout: React.FC = () => {
                   to={to}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) =>
-                    `group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
+                    `group relative flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
                       isActive
-                        ? 'bg-[#943618] text-white shadow-xs'
+                        ? 'bg-gradient-to-r from-[#B84A27] to-[#943618] text-white shadow-sm ring-1 ring-white/10'
                         : 'text-[#FAF7F2]/85 hover:bg-white/8 hover:text-white'
                     }`
                   }
@@ -338,7 +338,15 @@ export const AdminEditorialLayout: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <Link
+              to="/admin/reservas"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5DDD0] bg-white hover:border-[#B84A27] text-xs font-semibold text-[#12232E] transition-colors"
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-[#1B5E4A]" />
+              Reservas
+            </Link>
+
             <Link
               to="/"
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] hover:border-[#12232E] text-xs font-semibold text-[#12232E] transition-colors"
@@ -357,7 +365,7 @@ export const AdminEditorialLayout: React.FC = () => {
                 {user?.email || 'Dirección DM GO TRAVEL'}
               </p>
             </div>
-            <div className="w-9 h-9 rounded-full bg-[#12232E] text-[#FAF7F2] font-bold text-xs flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#12232E] to-[#263D4D] text-[#FAF7F2] font-bold text-xs flex items-center justify-center shadow-xs ring-2 ring-[#C89B54]/40">
               {(user?.fullName || 'AD').slice(0, 2).toUpperCase()}
             </div>
           </div>
