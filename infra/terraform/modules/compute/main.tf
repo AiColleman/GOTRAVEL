@@ -216,25 +216,8 @@ resource "aws_lb_target_group_attachment" "api" {
   port             = 8080
 }
 
-# Modo CON dominio personalizado: HTTP :80 redirige 301 -> HTTPS :443, y :443 exige X-Origin-Verify
-resource "aws_lb_listener" "http_redirect" {
-  count = var.enable_custom_domain ? 1 : 0
-
-  load_balancer_arn = aws_lb.api.arn
-  port              = 80
-  protocol          = "HTTP"
-
-  default_action {
-    type = "redirect"
-
-    redirect {
-      port        = "443"
-      protocol    = "HTTPS"
-      status_code = "HTTP_301"
-    }
-  }
-}
-
+# Modo CON dominio personalizado: HTTPS :443 exige X-Origin-Verify y deniega el resto con 403
+# (El SG del ALB solo permite :443 desde el prefix list de CloudFront; no se expone :80)
 resource "aws_lb_listener" "https" {
   count = var.enable_custom_domain ? 1 : 0
 

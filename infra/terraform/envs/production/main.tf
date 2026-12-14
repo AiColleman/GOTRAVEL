@@ -39,19 +39,13 @@ resource "aws_acm_certificate" "cloudfront" {
 }
 
 resource "aws_route53_record" "cloudfront_cert_validation" {
-  for_each = var.enable_custom_domain ? {
-    for dvo in aws_acm_certificate.cloudfront[0].domain_validation_options : dvo.domain_name => {
-      name   = dvo.resource_record_name
-      record = dvo.resource_record_value
-      type   = dvo.resource_record_type
-    }
-  } : {}
+  count = var.enable_custom_domain ? 2 : 0
 
   allow_overwrite = true
-  name            = each.value.name
-  records         = [each.value.record]
+  name            = tolist(aws_acm_certificate.cloudfront[0].domain_validation_options)[count.index].resource_record_name
+  records         = [tolist(aws_acm_certificate.cloudfront[0].domain_validation_options)[count.index].resource_record_value]
   ttl             = 60
-  type            = each.value.type
+  type            = tolist(aws_acm_certificate.cloudfront[0].domain_validation_options)[count.index].resource_record_type
   zone_id         = aws_route53_zone.main[0].zone_id
 }
 
@@ -60,7 +54,7 @@ resource "aws_acm_certificate_validation" "cloudfront" {
   provider = aws.us_east_1
 
   certificate_arn         = aws_acm_certificate.cloudfront[0].arn
-  validation_record_fqdns = [for record in aws_route53_record.cloudfront_cert_validation : record.fqdn]
+  validation_record_fqdns = aws_route53_record.cloudfront_cert_validation[*].fqdn
 }
 
 resource "aws_acm_certificate" "alb_origin" {
@@ -75,19 +69,13 @@ resource "aws_acm_certificate" "alb_origin" {
 }
 
 resource "aws_route53_record" "alb_origin_cert_validation" {
-  for_each = var.enable_custom_domain ? {
-    for dvo in aws_acm_certificate.alb_origin[0].domain_validation_options : dvo.domain_name => {
-      name   = dvo.resource_record_name
-      record = dvo.resource_record_value
-      type   = dvo.resource_record_type
-    }
-  } : {}
+  count = var.enable_custom_domain ? 1 : 0
 
   allow_overwrite = true
-  name            = each.value.name
-  records         = [each.value.record]
+  name            = tolist(aws_acm_certificate.alb_origin[0].domain_validation_options)[0].resource_record_name
+  records         = [tolist(aws_acm_certificate.alb_origin[0].domain_validation_options)[0].resource_record_value]
   ttl             = 60
-  type            = each.value.type
+  type            = tolist(aws_acm_certificate.alb_origin[0].domain_validation_options)[0].resource_record_type
   zone_id         = aws_route53_zone.main[0].zone_id
 }
 
@@ -95,7 +83,7 @@ resource "aws_acm_certificate_validation" "alb_origin" {
   count = var.enable_custom_domain ? 1 : 0
 
   certificate_arn         = aws_acm_certificate.alb_origin[0].arn
-  validation_record_fqdns = [for record in aws_route53_record.alb_origin_cert_validation : record.fqdn]
+  validation_record_fqdns = aws_route53_record.alb_origin_cert_validation[*].fqdn
 }
 
 # -----------------------------------------------------------------------------

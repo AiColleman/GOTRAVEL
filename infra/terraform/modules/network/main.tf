@@ -204,8 +204,10 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront_https" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront_http" {
+  count = var.enable_custom_domain ? 0 : 1
+
   security_group_id = aws_security_group.alb.id
-  description       = "HTTP desde CloudFront (redirect a 443 con dominio o origen HTTP temporal sin dominio)"
+  description       = "HTTP desde CloudFront (origen temporal sin dominio propio)"
   from_port         = 80
   to_port           = 80
   ip_protocol       = "tcp"
