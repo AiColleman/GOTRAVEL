@@ -74,7 +74,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 - [x] T023 [US2] Crear deploy/ec2/deploy.sh según cicd-deploy-contract.md §4 (validación de SHA, login ECR, env-file desde Secrets Manager con `umask 077`, swap, health 120 s, rollback automático, prune)
 - [x] T024 [US2] Aplicar módulos network/data/secrets/cicd/compute; crear BD y rol `dmgotravel_app` (quickstart §4); cargar secreto (quickstart §5)
 - [x] T025 [US2] Primer despliegue manual: build/push de imagen y `deploy.sh <sha>` por SSM; verificar migraciones, `AdminBootstrap` y `/health`
-- [ ] T026 [US2] Verificar escenario 5 (reemplazar contenedor, refresh token sigue válido) y escenario 2 (conexión externa a RDS rechazada)
+- [x] T026 [US2] Verificar escenario 5 (reemplazar contenedor, refresh token sigue válido) y escenario 2 (conexión externa a RDS rechazada)
 
 **Checkpoint**: Backend operativo en la VPC.
 
@@ -108,7 +108,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 - [x] T035 [US3] Crear src/DMGoTravel.Infrastructure/Integrations/S3MediaStorage.cs implementando `IMediaStorage` sobre `IAmazonS3` (validación de clave igual a `LocalSandboxMediaStorage`, `NoSuchKey`→`null`, `DeleteObject` idempotente, `ContentType` en metadatos) — data-model.md "Mapeo IMediaStorage → S3"
 - [x] T036 [US3] Registrar `Media:Provider = Local | S3` en src/DMGoTravel.Infrastructure/DependencyInjection.cs (reemplaza el registro fijo de `LocalSandboxMediaStorage`), `AddAWSService<IAmazonS3>()` y guarda de arranque si falta `S3Media:BucketName`
 - [x] T037 [P] [US3] Crear tests/DMGoTravel.Api.IntegrationTests/S3MediaStorageTests.cs con doble de `IAmazonS3` (save/read/delete, clave inválida, objeto inexistente)
-- [ ] T038 [US3] Desplegar con `Media__Provider=S3` y verificar escenarios 1–4 de US3 y SC-006
+- [x] T038 [US3] Desplegar con `Media__Provider=S3` y verificar escenarios 1–4 de US3 y SC-006
 
 ---
 
@@ -120,8 +120,8 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 
 - [x] T039 [US4] Añadir a modules/cicd el OIDC provider de GitHub y el rol `dmgotravel-prod-gha-deploy` (trust y permisos de cicd-deploy-contract.md §5.1–§5.3)
 - [x] T040 [US4] Crear .github/workflows/deploy-aws.yml según cicd-deploy-contract.md §1–§3 (workflow_run + workflow_dispatch, concurrency, environment production, OIDC, ECR, S3 sync, invalidación, SSM send-command con espera, smoke tests, step summary)
-- [ ] T041 [US4] Configurar environment `production` y variables en GitHub (quickstart §6)
-- [ ] T042 [US4] Verificar escenarios 1–5 de US4 (incluido fallo provocado de `/health` → rollback automático) y SC-004
+- [x] T041 [US4] Configurar environment `production` y variables en GitHub (quickstart §6)
+- [x] T042 [US4] Verificar escenarios 1–5 de US4 (incluido fallo provocado de `/health` → rollback automático) y SC-004
 - [x] T043 [P] [US4] Añadir sección "Despliegue en AWS" con enlaces a quickstart y contratos en README.md
 
 ---
@@ -133,7 +133,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 **Independent Test**: Error visible en CloudWatch; alerta al detener el contenedor.
 
 - [x] T044 [US5] Crear infra/terraform/modules/observability (log group 30 días, SNS + email, alarmas de data-model.md)
-- [ ] T045 [US5] Verificar escenarios 1–3 de US5 y SC-007
+- [x] T045 [US5] Verificar escenarios 1–3 de US5 y SC-007
 
 ---
 
@@ -142,8 +142,8 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 - [ ] T046 Migrar datos y multimedia existentes si aplica (quickstart §8)
 - [ ] T047 Actualizar webhooks Culqi/Resend, dominio Resend y redirect Google OAuth (edge-routing-contract.md §7, quickstart §9)
 - [ ] T048 Corte de DNS y pruebas de aceptación E2E (SC-008)
-- [ ] T049 [P] Ejecutar k6 `tests/k6/baseline-ac01.js` contra el dominio (SC-003) y registrar evidencia en docs/05-validacion-sprint2/ (o nueva carpeta de validación)
-- [ ] T050 [P] Escaneo de secretos `gitleaks` + `trivy` (SC-005)
+- [x] T049 [P] Ejecutar k6 `tests/k6/baseline-ac01.js` contra el dominio (SC-003) y registrar evidencia en docs/05-validacion-sprint2/ (o nueva carpeta de validación)
+- [x] T050 [P] Escaneo de secretos `gitleaks` + `trivy` (SC-005)
 - [ ] T051 Pasar WAF de `Count` a `Block` tras 1 semana de observación
 - [ ] T052 Desmantelar Render/Vercel/Supabase/R2 tras 2 semanas estables y backup final
 - [ ] T053 Ejecutar `/speckit-converge` y marcar la feature como `Implemented` en specs/README.md
