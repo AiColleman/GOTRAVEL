@@ -1,21 +1,21 @@
 # Nivel 2 · Diagrama de contenedores
 
-> **Proyecto:** DMGOTRAVEL  
-> **Modelo:** C4 · Nivel 2 de 4 ·
+> **Proyecto:** DMGOTRAVEL (`https://dmgotravell.lat`)  
+> **Modelo:** C4 · Nivel 2 de 4 · **Topología:** AWS Edge Global (`us-east-1`) + Región `us-east-2` (`ADR-020`)
 
 ---
 
 ## 1. Objetivo
 
-Abrir la caja «DMGOTRAVEL» del nivel 1 y mostrar sus **contenedores**: la aplicación web, la API y el almacén de datos del negocio, indicando sus tecnologías, responsabilidades y comunicaciones con servicios externos.
+Abrir la caja **DMGOTRAVEL** del [Nivel 1](Nivel1-DiagramadeContextodelSistema.md) y mostrar sus **contenedores ejecutables y almacenes de datos**: la aplicación web SPA, la API del monolito modular y la base de datos transaccional PostgreSQL 16 en Amazon RDS, junto con el perímetro unificado de CloudFront + AWS WAF y sus comunicaciones con sistemas externos.
 
 | Aspecto | Descripción |
 |---|---|
-| Pregunta que responde | ¿De qué aplicaciones y almacenes de datos se compone DMGOTRAVEL y cómo se comunican? |
-| Audiencia | Arquitectos, desarrolladores y operaciones. |
-| Qué es un contenedor | Una aplicación o almacén de datos con responsabilidad propia; en C4 no equivale necesariamente a un contenedor Docker. |
-| Nivel anterior | `Nivel1-DiagramadeContextodelSistema.md` |
-| Siguiente nivel | `Nivel3-Diagrama-de-Componentes.md` |
+| **Pregunta que responde** | ¿De qué aplicaciones y almacenes de datos se compone DMGOTRAVEL en producción y cómo se comunican de forma segura? |
+| **Audiencia** | Arquitectos de software, desarrolladores y equipo de operaciones/DevSecOps. |
+| **Nivel anterior** | [`Nivel1-DiagramadeContextodelSistema.md`](Nivel1-DiagramadeContextodelSistema.md) |
+| **Siguiente nivel** | [`Nivel3-Diagrama-de-Componentes.md`](Nivel3-Diagrama-de-Componentes.md) |
+| **Vista de infraestructura asociada** | [`../02-arquitectura/arquitectura-de-despliegue.md`](../02-arquitectura/arquitectura-de-despliegue.md) |
 
 ---
 
@@ -23,84 +23,65 @@ Abrir la caja «DMGOTRAVEL» del nivel 1 y mostrar sus **contenedores**: la apli
 
 ![Diagrama de contenedores de DMGOTRAVEL](../../img/nivel2-contenedores-dmgotravel.png)
 
-
-El límite de DMGOTRAVEL contiene la aplicación web, la API y la base de datos del negocio. PostgreSQL 16 sigue siendo un almacén propio del sistema alojado en **Amazon RDS** (subredes privadas, cifrado KMS, según `ADR-020`). **Amazon S3 (Multimedia)** conserva la clasificación de servicio de almacenamiento de objetos consumido vía IAM. Las flechas representan comunicaciones principales, no una secuencia de ejecución.
-
-Amazon S3 (Frontend) y Amazon EC2 son destinos de alojamiento, no contenedores funcionales adicionales. Amazon Route 53, Amazon CloudFront + AWS WAF y el Application Load Balancer pertenecen a la vista de despliegue (`docs/02-arquitectura/arquitectura-de-despliegue.md`): el acceso al frontend y a la API atraviesa ese perímetro único (*same-origin*), aunque la relación lógica se represente directamente entre aplicación web y API.
+El límite del sistema **DMGOTRAVEL** agrupa tres contenedores propios: la **Aplicación Web (SPA)**, la **API DMGOTRAVEL (Monolito Modular)** y la **Base de Datos del Negocio (PostgreSQL 16.16 en Amazon RDS)**. El tráfico externo ingresa por un único dominio HTTPS (`https://dmgotravell.lat`) gobernado por **Amazon Route 53 + Amazon CloudFront + AWS WAF**, eliminando problemas *cross-site* entre frontend y backend (*same-origin*).
 
 ---
 
-## 3. Contenedores
+## 3. Contenedores del sistema
 
-| Contenedor | Tecnología | Responsabilidad | Datos que maneja |
+| Contenedor | Tecnología e infraestructura AWS (`ADR-020`) | Responsabilidad arquitectónica | Datos que gestiona |
 |---|---|---|---|
-| **Aplicación web** | SPA · React 19 + TypeScript; construcción con Vite; bucket privado **Amazon S3 + CloudFront (OAC)** (`ADR-020`). | Se ejecuta en el navegador. Ofrece catálogo público, registro y acceso, selección de tour y alojamiento, pago, consulta de reservas, perfil y panel administrativo. | Estado de interfaz, filtros, formularios y datos obtenidos de la API. No es la fuente de verdad de precios, disponibilidad, roles o estados. |
-| **API DMGOTRAVEL** | ASP.NET Core 10 / C#; Clean Architecture; CQRS con MediatR, FluentValidation y EF Core/Npgsql; contenedor Docker en **Amazon EC2** detrás de **ALB** (`ADR-020`). | Expone REST, autentica y autoriza, aplica reglas de negocio, coordina transacciones e integra proveedores. Es un **monolito modular** con Identity, Catalog, Hotels, Reservations, Payments, Notifications, Reports y Audit. Los workers (`BackgroundService` + Outbox) ejecutan tareas dentro del mismo backend. | Procesa identidades, ofertas, inventario, reservas, pagos, notificaciones y reportes; mantiene el estado duradero en PostgreSQL (RDS) y los archivos en Amazon S3. No almacena datos sensibles de tarjeta. |
-| **Base de datos del negocio** | PostgreSQL 16 alojado en **Amazon RDS** (subredes privadas, cifrado KMS, TLS obligatorio). | Conserva datos y restricciones de integridad; respalda las transacciones de reservas simples y compuestas, la idempotencia y la trazabilidad. Solo el backend accede a ella. | Usuarios y perfiles; ofertas y salidas; hoteles, tipos y disponibilidad por noche; reservas, componentes y precios históricos; intentos de pago, eventos procesados, auditoría, metadatos de archivos e intenciones de correo persistidas para entrega recuperable. |
+| **Aplicación Web (SPA)** | **React 19 + TypeScript 5.8 + Vite 6**. Compilado estático alojado en bucket privado **Amazon S3** (`dmgotravel-prod-frontend-*`) y distribuido exclusivamente vía **Amazon CloudFront con OAC (SigV4)**. | Renderiza en el navegador el catálogo turístico, insignias **«En Tendencia»**, hoteles aliados, movilidad informativa, autenticación local/Google, flujo de reserva combinada, checkout Culqi, voucher turístico con QR, perfil y panel administrativo completo (comercial, reportes, auditoría e infraestructura). | Estado efímero de UI, filtros y formularios; consume `/api/v1/*` en el mismo origen (`VITE_API_BASE_URL=""`). Jamás actúa como fuente de verdad de precios, cupos, estados o permisos. |
+| **API DMGOTRAVEL (Monolito Modular)** | **ASP.NET Core 10 Minimal APIs / C# (.NET 10)**; Clean Architecture + CQRS (MediatR, FluentValidation, EF Core 10 / Npgsql 10). Desplegado como contenedor Docker en **Amazon EC2 privada (`t3.small`, AL2023, `:8080`)** detrás de **Application Load Balancer HTTPS `:443`**. | Expone la API REST `/api/v1` y `/health`, autentica (JWT RS256 + cookies `HttpOnly SameSite=Lax`), autoriza por rol/propiedad, ejecuta transacciones ACID entre los 9 módulos de negocio, genera PDFs vectoriales con QR firmado, aplica caché/rate-limiting/trending en memoria (`ADR-019`) y ejecuta `BackgroundService` + *Transactional Outbox* en proceso (`ADR-018`). | Reglas e invariantes de identidad, catálogo, hoteles, movilidad, reservas, pagos, reembolsos, vouchers, notificaciones, reportes y auditoría. Cero almacenamiento de PAN/CVV y cero estado persistente en disco local de EC2. |
+| **Base de Datos del Negocio** | **PostgreSQL `16.16`** gestionado en **Amazon RDS** (`db.t4g.micro`, subredes privadas aisladas de datos, `PubliclyAccessible=false`, cifrado en reposo **AWS KMS** y TLS obligatorio `rds.force_ssl=1`). | Única fuente de verdad transaccional del negocio. Garantiza atomicidad en reservas simples y compuestas, control de concurrencia optimista (`RowVersion`), deduplicación de webhooks/idempotencia, cola *Transactional Outbox* y bitácora *append-only*. | Cuentas, perfiles y `RefreshToken`; ofertas, salidas y movilidad; hoteles, habitaciones e inventario por noche; reservas y *snapshots* históricos; pagos, intentos, reembolsos y `ProcessedWebhookEvent`; entregas de correo, exportaciones CSV, `AuditLog` y anillos de Data Protection. |
 
-Los cuatro servicios externos/consumidos son **Culqi** (pagos), **Resend** (correo), **Google** (identidad) y **Amazon S3** (multimedia privada). No se convierten en módulos propios ni se descomponen internamente en este nivel.
+### Componentes perimetrales y servicios AWS de soporte
 
-Los workers en segundo plano (`BackgroundService` + PostgreSQL Transactional Outbox) se ejecutan dentro del mismo contenedor de la API (`Messaging:Provider=InProcess` en AWS v1; RabbitMQ queda como evolución en `ADR-018`). Las intenciones de correo persistidas evitan perder envíos entre la confirmación del pago y la ejecución del worker.
-
----
-
-## 4. Relaciones
-
-| Origen | Destino | Descripción | Protocolo |
-|---|---|---|---|
-| Visitante, Cliente, Administrador | Aplicación web | Acceden a la interfaz correspondiente desde el navegador. El visitante consulta contenido público; cliente y administrador acceden a sus funciones autorizadas. | HTTPS para entrega de la aplicación y recursos; interacción local en el navegador. |
-| Aplicación web | API DMGOTRAVEL | Consulta catálogo y disponibilidad; envía solicitudes de autenticación, reservas, pagos, perfil y administración. | HTTPS / REST / JSON. |
-| API DMGOTRAVEL | Base de datos del negocio | Lee y escribe información; controla concurrencia y ejecuta transacciones completas de reservas e inventario. | Protocolo PostgreSQL sobre TCP con TLS; operaciones SQL mediante EF Core/Npgsql. |
-| API DMGOTRAVEL | Culqi | Solicita operaciones de pago con el importe obtenido de la reserva y consulta resultados cuando lo requiere el flujo definido. | HTTPS / API del proveedor. |
-| Culqi | API DMGOTRAVEL | Envía eventos de pago al endpoint de Webhooks para validar autenticidad, importe, moneda y referencia y procesarlos de forma idempotente. | HTTPS / Webhooks. |
-| API DMGOTRAVEL | Resend | Solicita el envío de confirmación o comprobante después de un pago validado. Los fallos de correo no revierten el pago. | HTTPS / API del proveedor. |
-| API DMGOTRAVEL | Google | Participa en la autenticación externa y valida la identidad recibida antes de emitir tokens propios de DMGOTRAVEL. | HTTPS / OAuth 2.0 y OpenID Connect. |
-| Aplicación web / navegador | Google | El usuario realiza la interacción de autenticación mediante redirección o flujo autorizado por Google. No se exponen secretos del servidor. | HTTPS; flujo OAuth/OIDC, pendiente de detalle. |
-| API DMGOTRAVEL | Amazon S3 (Multimedia) | Guarda, recupera y gestiona multimedia del catálogo y sus referencias mediante rol IAM. | HTTPS / AWS SDK (`S3MediaStorage`). |
-
-La autenticación con correo y contraseña es propia de DMGOTRAVEL; no exige utilizar Google. Los retornos y redirecciones del acceso Google se resumen en la relación de autenticación y se detallarán en el contrato de seguridad.
-
-El flujo concreto de captura/tokenización del pago sigue pendiente. Si el mecanismo oficial de Culqi requiere interacción directa del navegador con su interfaz o SDK público, se incorporará a la vista detallada sin exponer credenciales secretas ni enviar datos sensibles de tarjeta al backend. El diagrama no certifica un checkout todavía no definido.
-
-La consulta de disponibilidad es informativa: la API vuelve a validarla y protege cupos y habitaciones al crear la reserva. Las llamadas a Culqi, Resend o Amazon S3 se realizan fuera de la transacción de inventario; PostgreSQL no puede revertir efectos en proveedores externos.
-
----
-
-## 5. Decisiones arquitectónicas reflejadas
-
-| Decisión | Alternativa descartada | Motivo |
-|---|---|---|
-| Un único contenedor de backend, organizado como monolito modular. | Microservicios y despliegues separados por módulo en V1. | Mantiene una sola aplicación desplegable y permite coordinar reservas, cupos e inventario mediante transacciones locales. |
-| Frontend separado del backend: SPA + API REST. | Generar toda la interfaz dentro del backend. | Permite evolucionar y desplegar interfaz y API de forma independiente, conforme a la arquitectura documentada. |
-| PostgreSQL como almacén del negocio, accesible desde el backend. | Acceso directo del navegador a la base de datos o una base distinta por módulo. | Centraliza autorización, reglas y transacciones; evita que el cliente modifique disponibilidad o estados fuera de los casos de uso. |
-| Sin contenedor Redis en la primera versión. | Copiar la caché Redis del proyecto de referencia. | La arquitectura de DMGOTRAVEL no lo incluye. Añadir una caché requiere una necesidad medida y nunca sustituye la validación transaccional de inventario. |
-| Workers `BackgroundService` + Outbox dentro del backend. | Worker independiente o microservicio de vencimiento en V1. | Reutiliza los casos de uso del monolito para vencimientos y reintentos (`InProcess` en AWS v1; evolución a RabbitMQ en `ADR-018`); el trabajo es persistente, recuperable e idempotente. |
-| Culqi, Resend, Google y Amazon S3 se integran mediante adaptadores. | Propagar sus SDK y formatos por el dominio. | Separa las reglas de negocio de los detalles de los proveedores y mantiene el diseño de Clean Architecture. |
-| Credenciales secretas y operaciones privilegiadas de integración en la API. | Incluir secretos en la SPA. | Protege las credenciales. Las interacciones públicas necesarias de Google o del checkout no otorgan al navegador autoridad para confirmar pagos. |
-| Amazon CloudFront + AWS WAF + ALB protegen el acceso; no hay API Gateway independiente. | Introducir un gateway adicional en V1. | La solución publica una única API; el perímetro ya definido se representa con más detalle en despliegue (`ADR-020`). |
-| Resend procesa correo y Amazon S3 almacena multimedia. | Añadir ERP, courier, SMS o proveedores de hoteles no contemplados. | Conserva el alcance funcional y las integraciones confirmadas del proyecto. |
-
-Los contenedores describen el diseño objetivo. En el despliegue AWS (`ADR-020`), EC2 y Amazon RDS residen dentro de la misma VPC privada (`10.20.0.0/16`) con Security Groups encadenados por origen.
-
----
-
-## 6. Seguridad entre contenedores
-
-| Comunicación | Medida |
+| Servicio AWS | Rol respecto a los contenedores |
 |---|---|
-| Navegador → aplicación web | Entrega por HTTPS. Evitar secretos en archivos compilados, recursos y configuración pública. |
-| Aplicación web → API: consultas públicas | HTTPS, validación de parámetros, paginación y límites de uso. El catálogo público no requiere JWT por el solo hecho de llamar a la API. |
-| Aplicación web → API: funciones protegidas | Validar tokens propios, rol y propiedad de recursos. El registro público solo crea clientes; las operaciones administrativas exigen `admin`. La estrategia de almacenamiento, expiración, rotación y revocación de tokens queda pendiente. |
-| Aplicación web → API: acceso entre orígenes | CORS restringido a orígenes autorizados; no sustituye la autenticación. Definir protección CSRF según el mecanismo de sesión elegido. |
-| API → PostgreSQL / Amazon RDS | Conexión cifrada con TLS obligatorio (`rds.force_ssl=1`), subredes privadas, Security Group dedicado (`sg-rds` ← `sg-ec2`) y credenciales en AWS Secrets Manager. |
-| API → Culqi | Credenciales secretas solo en backend; importe y moneda obtenidos de la reserva. No almacenar PAN, CVV ni otros datos sensibles de tarjeta. |
-| Culqi → API | Validar autenticidad según el contrato oficial, referencia, monto y moneda; deduplicar eventos de forma persistente. Un Webhook no utiliza el JWT del cliente como mecanismo de autenticación. |
-| API / navegador ↔ Google | Validar el flujo OAuth/OIDC y la identidad emitida; proteger correlación de solicitudes, redirecciones y vinculación de cuentas según el flujo elegido. Los secretos de servidor no se distribuyen en la SPA. |
-| API → Resend | Credencial del proveedor en backend; limitar los datos enviados y evitar secretos en plantillas o registros. Controlar reintentos y acceso a intenciones de correo. |
-| API → Amazon S3 (Multimedia) | Bucket privado con *Block Public Access*, rol IAM de instancia de mínimo privilegio (`media/*`), validación de *magic bytes* (`≤ 5 MB`) y control de publicación en el backend. |
-| Operación de workers dentro de la API | Ejecución `BackgroundService` + PostgreSQL Outbox (`InProcess` en AWS v1), ejecuciones idempotentes y registros en CloudWatch sin secretos. |
-| Perímetro → API | TLS en CloudFront + AWS WAF → ALB (`sg-alb` limitado a prefijos de CloudFront + cabecera `X-Origin-Verify`) → EC2 (`sg-ec2` solo desde `sg-alb`). El WAF no reemplaza la autorización de la aplicación. |
-
-La confirmación de pagos, cancelación, vencimiento y liberación de recursos se protegen también frente a concurrencia. Las consultas del cliente se filtran por su identidad validada y la auditoría registra actor, acción, entidad, identificador, instante y cambios relevantes sin permitir edición desde la aplicación.
+| **Amazon Route 53 + CloudFront + AWS WAF** | Punto de entrada único (`https://dmgotravell.lat` y redirección `301` desde `www`). CloudFront sirve `/*` y `/assets/*` desde S3 Frontend (con función `www-redirect` / `spa-rewrite`) y enruta `/api/*`, `/health`, `/openapi/*` y `/swagger*` sin caché hacia el ALB HTTPS `:443` inyectando la cabecera secreta `X-Origin-Verify`. |
+| **Amazon S3 (Multimedia)** | Bucket privado (`dmgotravel-prod-media-*`) con *Block Public Access* total. Consumido únicamente por la API mediante el rol IAM de instancia EC2 (IMDSv2) a través del adaptador `S3MediaStorage` (`IMediaStorage`). |
+| **AWS Secrets Manager + KMS** | Custodia fuera de Git e imagen Docker el secreto `dmgotravel/prod/api` (cadena RDS, clave privada RSA JWT, credenciales Culqi, Resend y Google OAuth), inyectado en `/run/dmgotravel/api.env` (`tmpfs`) y destruido con `shred` tras iniciar el contenedor. |
+| **Amazon CloudWatch + SNS** | Centraliza logs de consola del contenedor en `/dmgotravel/prod/api` (driver `awslogs`, retención 30 días) y evalúa 8 alarmas operativas sobre ALB, EC2 y RDS. |
 
 ---
+
+## 4. Relaciones y protocolos de comunicación
+
+| Origen | Destino | Propósito | Protocolo / Mecanismo |
+|---|---|---|---|
+| **Usuarios (Navegador)** | **Perímetro CloudFront + WAF** | Navegación del SPA y llamadas a `/api/v1/*` sobre un único origen público. | HTTPS (TLS 1.2/1.3, HTTP/2 y HTTP/3) |
+| **CloudFront + WAF** | **Aplicación Web (S3 Frontend)** | Lectura privada de artefactos estáticos del SPA (`index.html`, `/assets/*`). | HTTPS + Origin Access Control (`SigV4`) |
+| **CloudFront + WAF** | **API DMGOTRAVEL (vía ALB)** | Reenvío sin caché de `/api/*` y `/health` hacia el contenedor en `:8080`. | HTTPS `:443` (`X-Origin-Verify`) → HTTP `:8080` en VPC |
+| **Aplicación Web (SPA)** | **API DMGOTRAVEL** | Relación lógica *same-origin*: consultas de catálogo/tendencias, login, reservas, pagos, vouchers y administración. | HTTPS / REST / JSON (`Cookie` + `Authorization` + `Idempotency-Key`) |
+| **API DMGOTRAVEL** | **Base de Datos (Amazon RDS)** | Lecturas optimizadas, transacciones ACID (`IUnitOfWork`), bloqueos `RowVersion` y sondeo Outbox. | TCP `5432` con TLS obligatorio (`SSL Mode=Require`) · EF Core 10 / Npgsql |
+| **Navegador / API** | **Google Identity** | Redirección OAuth 2.0 con PKCE (`/acceso`) e intercambio servidor-a-servidor del código de autorización. | HTTPS / OAuth 2.0 & OIDC |
+| **API DMGOTRAVEL** | **Culqi** | Creación de cargos y ejecución de reembolsos administrativos fuera de la transacción SQL de inventario. | HTTPS / REST (`CulqiHttpPaymentGateway`, `CulqiHttpRefundGateway`) |
+| **Culqi** | **API DMGOTRAVEL** | Notificación asíncrona de eventos de pago a `/api/v1/webhooks/culqi`. | HTTPS / Webhook + validación HMAC-SHA256 |
+| **API DMGOTRAVEL** | **Resend** | Despacho asíncrono de correos desde `notificaciones@dmgotravell.lat` tras commit en PostgreSQL. | HTTPS / REST (`ResendHttpEmailSender`) |
+| **Resend** | **API DMGOTRAVEL** | Notificación de entregas, retrasos, rebotes o quejas a `/api/v1/webhooks/resend`. | HTTPS / Webhook Svix firmado |
+| **API DMGOTRAVEL** | **Amazon S3 (Multimedia)** | Escritura, lectura y borrado de imágenes bajo `media/*`. | HTTPS / AWS SDK (`S3MediaStorage` vía Gateway VPC Endpoint S3) |
+
+---
+
+## 5. Decisiones arquitectónicas reflejadas en este nivel
+
+| Decisión | Alternativa descartada | Justificación técnica y operativa |
+|---|---|---|
+| **Monolito modular en un único contenedor Docker.** | Microservicios distribuidos o funciones serverless por módulo. | Permite transacciones ACID locales entre `Reservations`, `Catalog` y `Hotels`, cero latencia de red interna y menor costo operativo (`p95 = 219.54 ms` con `2,000 VUs` medidos en producción). |
+| **Dominio unificado *same-origin* detrás de CloudFront.** | Subdominios separados en Vercel + Render. | Elimina preflights CORS innecesarios, habilita cookies `SameSite=Lax` seguras y concentra TLS, caché CDN y WAF en un solo borde global (`ADR-020`). |
+| **Workers `BackgroundService` + Outbox en PostgreSQL (`InProcess`).** | Servicio externo obligatorio de colas o Hangfire adicional en v1. | Con una instancia EC2, el despacho en proceso sobre tablas *Transactional Outbox* evita infraestructura ociosa; los puertos `IMessageBusPublisher` y consumidores RabbitMQ (`ADR-018`) ya están implementados para escalar horizontalmente cuando se requiera. |
+| **Caché, Rate Limiting y Trending en memoria con puerto Redis (`ADR-019`).** | ElastiCache obligatorio desde el día 1. | `MemoryPublicReadCache`, `DistributedRateLimiter` y `MemoryTrendingTracker` entregan sub-milisegundo en instancia única y conmutan por configuración (`Caching:Provider=Redis`) sin tocar `Application` ni `Domain`. |
+| **Sin API Gateway adicional (`ADR-017`).** | Amazon API Gateway delante del ALB. | CloudFront + AWS WAF + ALB cubren enrutamiento por path, protección DDoS/WAF, TLS y *health checks* sin añadir un salto extra de latencia y facturación. |
+
+---
+
+## 6. Seguridad entre contenedores (defensa en profundidad)
+
+| Tramo | Controles activos en producción |
+|---|---|
+| **Navegador → CloudFront** | HTTPS obligatorio (`redirect-to-https`), certificado ACM renovado automáticamente, HSTS (`max-age=31536000; includeSubDomains; preload`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` y 5 reglas AWS WAFv2 (reputación IP, inputs maliciosos, OWASP Common y *rate limiting* global y en `/api/v1/auth/`). |
+| **CloudFront → S3 Frontend** | Bucket con *Block Public Access* completo (`403` ante acceso directo) y política restringida a `cloudfront.amazonaws.com` con condición `AWS:SourceArn` de la distribución (`EBRJKV01W17O0`). |
+| **CloudFront → ALB → EC2** | `sg-alb` acepta `443/TCP` únicamente desde el *managed prefix list* oficial de CloudFront (`pl-b6a144df`) y exige `X-Origin-Verify` (`403` por defecto); `sg-ec2` acepta `8080/TCP` exclusivamente desde `sg-alb`, **sin puerto 22 ni llaves SSH** (operación exclusiva por AWS Systems Manager). |
+| **EC2 → Amazon RDS** | `sg-rds` acepta `5432/TCP` solo desde `sg-ec2`; subredes de datos sin ruta a Internet (`PubliclyAccessible=false`), cifrado KMS y `rds.force_ssl=1`. |
+| **EC2 → S3 Multimedia y Secrets Manager** | Credenciales temporales vía rol IAM de instancia sobre **IMDSv2 obligatorio** (`http_tokens=required`, `hop_limit=2`), acotadas al prefijo `media/*` y al ARN exacto del secreto `dmgotravel/prod/api`. |

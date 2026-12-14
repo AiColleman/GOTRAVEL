@@ -1,306 +1,169 @@
-# 11. Arquitectura de despliegue (AWS · sa-east-1)
+# 11. Arquitectura de despliegue productivo en AWS (`https://dmgotravell.lat`)
 
 ## Propósito
 
-Definir cómo se despliegan los componentes de **DMGOTRAVEL** en producción sobre **Amazon Web Services**, región **`sa-east-1` (São Paulo)**, según la decisión [ADR-020](../01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y la especificación [`specs/015-aws-deployment`](../../specs/015-aws-deployment/spec.md).
+Documentar la topología **real implementada y operativa en producción** de **DMGOTRAVEL** sobre **Amazon Web Services** conforme a [ADR-020](../01-analisis-de-sistema/07-desiciones-arquitectonicas.md), la especificación [`specs/015-aws-deployment`](../../specs/015-aws-deployment/spec.md), el código Terraform en [`infra/terraform/`](../../infra/terraform/) y la evidencia medida en [`validacion-despliegue-aws.md`](../05-validacion-aws/validacion-despliegue-aws.md).
 
-La arquitectura mantiene **un único backend de negocio** (Monolito Modular ASP.NET Core 10 con Clean Architecture) y separa el flujo de archivos estáticos del frontend del flujo de la API, ambos detrás de un único punto de entrada: **CloudFront + AWS WAF**.
+La arquitectura conserva **un único backend de negocio** (Monolito Modular ASP.NET Core 10 con Clean Architecture) y separa la distribución estática del SPA del tráfico dinámico de la API detrás de un único borde global HTTPS: **Amazon Route 53 → Amazon CloudFront + AWS WAF**.
 
-> Historial: la topología anterior (Cloudflare DNS → Vercel / Cloudflare Proxy → Render → Supabase + R2) queda reemplazada por ADR-020. Ver ADR-004, ADR-006, ADR-012, ADR-013 y ADR-014 (*Superseded*).
+> **Nota sobre regiones AWS en producción:** Los servicios de borde global (**CloudFront**, **AWS WAFv2** con *scope* `CLOUDFRONT` y el certificado **ACM** público de CloudFront) operan en **`us-east-1`**, mientras que la VPC, el cómputo, la base de datos, los buckets S3, ECR, Secrets Manager y CloudWatch operan en **`us-east-2` (Ohio)** en cumplimiento de la *Service Control Policy (SCP)* organizacional de la cuenta AWS (`057122764582`). Toda la infraestructura está parametrizada en Terraform (`var.aws_region`) y es portable sin cambios estructurales.
 
-![Diagrama de despliegue AWS](../../img/DMGOTRAVEL-despliegue-aws.jpg)
+![Diagrama de despliegue productivo en AWS](../../img/DMGOTRAVEL-despliegue-aws.jpg)
 
 ---
 
-# 1. Topología
+# 1. Topología implementada
 
 ```mermaid
 flowchart TB
-    USER["Usuarios<br/>Navegador web"]
-    R53["Amazon Route 53<br/>DNS del dominio"]
-    CF["Amazon CloudFront + AWS WAF<br/>CDN · HTTPS · reglas de seguridad"]
+    USER["Usuarios (Visitante, Cliente, Admin)<br/>Navegador Web"]
+    R53["Amazon Route 53<br/>dmgotravell.lat · Zona Z087465333PTX6OH70X7J"]
+    CF["Amazon CloudFront + AWS WAFv2 (us-east-1)<br/>Distribución EBRJKV01W17O0 · ACM TLS 1.3 · HTTP/2+3"]
 
     USER -->|DNS| R53
     USER -->|HTTPS| CF
 
-    subgraph REGION["Región AWS sa-east-1"]
-        subgraph VPC["VPC 10.20.0.0/16 · 2 AZ (A / B)"]
-            subgraph PUB["Subredes públicas"]
-                ALB["Application Load Balancer<br/>HTTPS · health checks"]
-                NAT["NAT Gateway"]
+    subgraph REGION["Región AWS us-east-2 (Ohio)"]
+        subgraph VPC["VPC 10.20.0.0/16 · 2 AZ (us-east-2a / us-east-2b)"]
+            subgraph PUB["Subredes públicas (10.20.0.0/24, 10.20.1.0/24)"]
+                ALB["Application Load Balancer<br/>HTTPS :443 · ACM origin-api.dmgotravell.lat<br/>Regla X-Origin-Verify"]
+                NAT["NAT Gateway + S3 Gateway Endpoint"]
             end
-            subgraph PRIV_APP["Subredes privadas de aplicación"]
-                EC2["Amazon EC2<br/>Docker · ASP.NET Core 10<br/>Monolito modular · :8080"]
+            subgraph PRIV_APP["Subredes privadas App (10.20.10.0/24, 10.20.11.0/24)"]
+                EC2["Amazon EC2 (t3.small · AL2023)<br/>Docker · ASP.NET Core 10 :8080<br/>IMDSv2 · Sin SSH (solo SSM)"]
             end
-            subgraph PRIV_DATA["Subredes privadas de datos"]
-                RDS[("Amazon RDS<br/>PostgreSQL 16 · cifrado KMS")]
+            subgraph PRIV_DATA["Subredes privadas Datos (10.20.20.0/24, 10.20.21.0/24)"]
+                RDS[("Amazon RDS PostgreSQL 16.16<br/>db.t4g.micro · KMS + rds.force_ssl=1")]
             end
         end
-        S3F[("S3 · Frontend<br/>React 19 · Vite · privado (OAC)")]
-        S3M[("S3 · Multimedia<br/>privado · acceso IAM")]
-        SM["Secrets Manager"]
-        CW["CloudWatch<br/>Logs · métricas · alarmas"]
-        ECR["Amazon ECR<br/>imágenes por commit SHA"]
+        S3F[("S3 · Frontend SPA<br/>dmgotravel-prod-frontend-057122764582<br/>React 19 · Vite · Privado (OAC)")]
+        S3M[("S3 · Multimedia<br/>dmgotravel-prod-media-057122764582<br/>Privado · Rol IAM media/*")]
+        SM["AWS Secrets Manager + KMS<br/>dmgotravel/prod/api"]
+        CW["Amazon CloudWatch + SNS<br/>/dmgotravel/prod/api · 8 alarmas"]
+        ECR["Amazon ECR<br/>dmgotravel-api (IMMUTABLE)"]
         SSM["AWS Systems Manager<br/>Run Command / Session Manager"]
     end
 
-    GHA["GitHub Actions<br/>CI · OIDC"]
+    EXT["Proveedores Externos<br/>Culqi · Resend (@dmgotravell.lat) · Google OAuth 2.0"]
+    GHA["GitHub Actions (AiColleman/GOTRAVEL)<br/>ci.yml + deploy-aws.yml · IAM OIDC"]
 
-    CF -->|"default /*"| S3F
+    CF -->|"/* y /assets/* (OAC SigV4)"| S3F
     CF -->|"/api/* · /health · /openapi/* · /swagger*"| ALB
-    ALB -->|"HTTP :8080 (SG)"| EC2
-    EC2 -->|"TCP 5432 TLS"| RDS
+    ALB -->|"HTTP :8080 (sg-alb → sg-ec2)"| EC2
+    EC2 -->|"TCP 5432 TLS (sg-ec2 → sg-rds)"| RDS
     EC2 -->|"AWS SDK · S3MediaStorage"| S3M
-    EC2 -->|"IAM role"| SM
-    EC2 -->|"logs / métricas"| CW
-    EC2 -->|"salida a Culqi / Resend / Google"| NAT
+    EC2 -->|"Rol IAM IMDSv2"| SM
+    EC2 -->|"awslogs driver"| CW
+    EC2 -->|"Salida HTTPS"| NAT
+    NAT --> EXT
 
-    GHA -->|"push imagen"| ECR
+    GHA -->|"push SHA"| ECR
     GHA -->|"s3 sync + invalidación"| S3F
-    GHA -->|"send-command"| SSM
-    SSM -->|"actualizar contenedor"| EC2
+    GHA -->|"ssm send-command"| SSM
+    SSM -->|"/opt/dmgotravel/deploy.sh"| EC2
     EC2 -->|"docker pull"| ECR
 ```
 
 ---
 
-# 2. Dominios y enrutamiento
+# 2. Dominios, certificados y enrutamiento perimetral
 
-Un único dominio público sirve frontend y API (*same-origin*):
+Un único dominio público sirve el SPA y la API bajo esquema ***same-origin***:
 
-| Host | Registro Route 53 | Destino |
+| Host | Registro Route 53 (`Z087465333PTX6OH70X7J`) | Destino y función |
 |---|---|---|
-| `dmgotravel.com` | A/AAAA Alias | Distribución CloudFront |
-| `www.dmgotravel.com` | A/AAAA Alias | Distribución CloudFront (redirección a apex mediante CloudFront Function) |
-| `origin-api.dmgotravel.com` | A Alias | ALB (solo para que CloudFront valide el certificado TLS del origen; el ALB rechaza tráfico que no venga de CloudFront) |
+| `dmgotravell.lat` | `A` / `AAAA` Alias | Distribución CloudFront `EBRJKV01W17O0` (`d3nocuabnjm37o.cloudfront.net`) |
+| `www.dmgotravell.lat` | `A` Alias | CloudFront → redirección `301` hacia `https://dmgotravell.lat` vía CloudFront Function `www-redirect` |
+| `origin-api.dmgotravell.lat` | `A` Alias | ALB en `us-east-2` (usado por CloudFront para conexión de origen `https-only` con certificado ACM regional) |
+| `resend._domainkey`, `rsend`, `send`, `_dmarc` | `TXT` / `CNAME` | Autenticación de correo saliente DKIM, SPF y DMARC para `notificaciones@dmgotravell.lat` en Resend |
 
-Comportamientos (*behaviors*) de CloudFront:
+### Comportamientos (*Cache Behaviors*) de CloudFront
 
-| Patrón | Origen | Caché | Notas |
-|---|---|---|---|
-| `/api/*` | ALB (HTTPS) | `CachingDisabled` | Origin request policy `AllViewerExceptHostHeader` (reenvía cookies, query strings, `Authorization`, `Idempotency-Key`, firmas de webhooks). Métodos: todos. |
-| `/health` | ALB | `CachingDisabled` | Usado por monitoreo externo y frontend. |
-| `/openapi/*`, `/swagger*` | ALB | `CachingDisabled` | Puede restringirse por WAF en producción. |
-| `/assets/*` | S3 frontend (OAC) | `CachingOptimized` | Archivos con hash de Vite → `Cache-Control: public, max-age=31536000, immutable`. |
-| `/*` (default) | S3 frontend (OAC) | `CachingOptimized` | CloudFront Function *viewer-request* reescribe rutas del SPA sin extensión a `/index.html`. |
+| Orden | Patrón | Origen | Política de caché | Notas de operación |
+|---|---|---|---|---|
+| 1 | `/api/*` | `alb-api` (HTTPS `:443`) | `Managed-CachingDisabled` | `Managed-AllViewerExceptHostHeader` (preserva `Cookie`, `Authorization`, `Idempotency-Key`, firmas Culqi y Svix). |
+| 2 | `/health` | `alb-api` (HTTPS `:443`) | `Managed-CachingDisabled` | Sondeo público de salud de PostgreSQL, caché y mensajería. |
+| 3 | `/openapi/*` | `alb-api` (HTTPS `:443`) | `Managed-CachingDisabled` | Especificación OpenAPI. |
+| 4 | `/swagger*` | `alb-api` (HTTPS `:443`) | `Managed-CachingDisabled` | UI de documentación cuando está habilitada. |
+| 5 | `/assets/*` | `s3-frontend` (OAC) | `Managed-CachingOptimized` | Artefactos Vite con hash → `Cache-Control: public, max-age=31536000, immutable`. |
+| Default | `/*` | `s3-frontend` (OAC) | `Managed-CachingOptimized` | CloudFront Function `www-redirect` (*viewer-request*) redirige `www.` a apex y reescribe rutas SPA profundas a `/index.html` sin alterar errores `404`/`403` `ProblemDetails` de la API. |
 
-> [!IMPORTANT]
-> El *fallback* del SPA se hace con una **CloudFront Function asociada solo al comportamiento por defecto**, no con *custom error responses* 403/404 a nivel de distribución, porque estas también reescribirían los `404`/`403` `ProblemDetails` de la API.
-
-Consecuencias del modelo *same-origin*:
-
-- `VITE_API_BASE_URL` queda vacío en el build de producción (el SPA llama a `/api/v1/...` relativo).
-- `Cors__AllowedOrigins__0=https://dmgotravel.com` (CORS prácticamente no interviene).
-- `AuthCookies__SameSite=Lax` (ya no se requiere `SameSite=None` cross-site como con Vercel → Render).
+Ventajas directas del modelo *same-origin* en producción:
+- `VITE_API_BASE_URL=""` en `frontend-peru-premium/.env.production` (consumo relativo `/api/v1/...`).
+- `Cors__AllowedOrigins__0=https://dmgotravell.lat`.
+- `AuthCookies__SameSite=Lax` + `Secure` + `HttpOnly`.
 
 ---
 
-# 3. Red (VPC)
+# 3. Red privada (VPC) y Security Groups encadenados
 
-| Elemento | Valor |
+| Elemento | Valor desplegado (`infra/terraform/modules/network`) |
 |---|---|
-| CIDR VPC | `10.20.0.0/16` |
-| AZ | `sa-east-1a` (A), `sa-east-1b` (B) |
-| Subredes públicas | `10.20.0.0/24` (A), `10.20.1.0/24` (B) → ALB, NAT Gateway |
-| Subredes privadas de aplicación | `10.20.10.0/24` (A), `10.20.11.0/24` (B) → EC2 |
-| Subredes privadas de datos | `10.20.20.0/24` (A), `10.20.21.0/24` (B) → RDS (DB subnet group) |
-| Salida a Internet | 1 NAT Gateway en AZ A (Culqi, Resend, Google, ECR, SSM, Secrets Manager) |
-| VPC endpoints | Gateway endpoint S3 (gratuito; tráfico a buckets de multimedia y capas ECR sin NAT) |
+| **VPC CIDR** | `10.20.0.0/16` (`dns_support = true`, `dns_hostnames = true`) |
+| **Zonas de disponibilidad** | `us-east-2a` (AZ A) y `us-east-2b` (AZ B) |
+| **Subredes públicas** | `10.20.0.0/24` (A), `10.20.1.0/24` (B) → ALB + NAT Gateway |
+| **Subredes privadas de aplicación** | `10.20.10.0/24` (A), `10.20.11.0/24` (B) → Instancia EC2 |
+| **Subredes privadas de datos** | `10.20.20.0/24` (A), `10.20.21.0/24` (B) → RDS DB Subnet Group (sin ruta a Internet) |
+| **Salida controlada y Endpoints** | 1 NAT Gateway en AZ A + **Gateway VPC Endpoint para S3** (tráfico a `media/*` y capas ECR sin costo NAT) |
 
-## Security Groups (por origen)
+### Cadena de Security Groups
 
-| SG | Entrada | Salida |
+| Security Group | Reglas de entrada (*Ingress*) | Reglas de salida (*Egress*) |
 |---|---|---|
-| `sg-alb` | 443/TCP solo desde la *managed prefix list* `com.amazonaws.global.cloudfront.origin-facing` | 8080/TCP → `sg-ec2` |
-| `sg-ec2` | 8080/TCP solo desde `sg-alb`. **Sin puerto 22.** | 443/TCP → 0.0.0.0/0 (vía NAT); 5432/TCP → `sg-rds` |
-| `sg-rds` | 5432/TCP solo desde `sg-ec2` | — |
+| `dmgotravel-prod-sg-alb` | `443/TCP` **exclusivamente** desde el *managed prefix list* oficial de CloudFront (`com.amazonaws.global.cloudfront.origin-facing`, `pl-b6a144df`). Cero exposición a `0.0.0.0/0`. | `8080/TCP` → `sg-ec2` |
+| `dmgotravel-prod-sg-ec2` | `8080/TCP` **exclusivamente** desde `sg-alb`. **Sin puerto 22.** | `443/TCP` → `0.0.0.0/0` (vía NAT / S3 Endpoint); `5432/TCP` → `sg-rds` |
+| `dmgotravel-prod-sg-rds` | `5432/TCP` **exclusivamente** desde `sg-ec2` | Sin reglas de salida hacia Internet |
 
-Además, CloudFront añade la cabecera secreta `X-Origin-Verify` y el *listener* HTTPS del ALB responde `403` a cualquier petición que no la incluya (defensa adicional contra acceso directo al ALB).
+Defensa adicional en capa 7: CloudFront inyecta la cabecera secreta `X-Origin-Verify` (40 caracteres aleatorios generados en Terraform) y el *listener* `:443` del ALB devuelve `403 Forbidden` por defecto a cualquier solicitud que no la presente.
 
 ---
 
-# 4. Componentes
+# 4. Especificación de recursos desplegados
 
-## 4.1 Amazon Route 53
+## 4.1 Amazon CloudFront + AWS WAF (`infra/terraform/modules/edge`)
+- Distribución `EBRJKV01W17O0` con `PriceClass_All` (incluye PoPs en Sudamérica), `TLSv1.2_2021`, HTTP/2 y HTTP/3, certificado ACM en `us-east-1` para `dmgotravell.lat` y `www.dmgotravell.lat`.
+- Política de cabeceras `dmgotravel-prod-security-headers`: HSTS (`31536000 s`, `includeSubDomains`, `preload`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `X-Frame-Options: DENY`.
+- Web ACL `dmgotravel-prod-edge` (*scope* `CLOUDFRONT`, `us-east-1`) con 5 reglas: `AWSManagedRulesAmazonIpReputationList`, `AWSManagedRulesKnownBadInputsRuleSet`, `AWSManagedRulesCommonRuleSet` (con override de `SizeRestrictions_BODY` para subidas multimedia `≤ 5 MB`), *rate limit* `100 req / 5 min / IP` en `/api/v1/auth/` y *rate limit* global `1,000 req / 5 min / IP`.
 
-Zona hospedada pública del dominio. Registros Alias a CloudFront y al ALB, y registros de validación DNS de ACM.
+## 4.2 Buckets Amazon S3 (`infra/terraform/modules/storage`)
+- **Frontend (`dmgotravel-prod-frontend-057122764582`):** *Block Public Access* total, `BucketOwnerEnforced`, versionado, cifrado SSE-S3 y política exclusiva para `cloudfront.amazonaws.com` (`AWS:SourceArn` de `EBRJKV01W17O0`) + denegación explícita de transporte no TLS (`403` ante acceso directo).
+- **Multimedia (`dmgotravel-prod-media-057122764582`):** *Block Public Access* total, versionado, cifrado SSE-S3 y denegación no TLS. Consumido únicamente por el rol IAM de EC2 sobre `media/*` mediante `S3MediaStorage`.
+- **Estado Terraform (`dmgotravel-tfstate-057122764582`):** Creado en `infra/terraform/bootstrap` con versionado, cifrado, bloqueo nativo S3 (`use_lockfile = true`) y protección `prevent_destroy`.
 
-## 4.2 Amazon CloudFront + AWS WAF
+## 4.3 Application Load Balancer y Amazon EC2 (`infra/terraform/modules/compute`)
+- **ALB (`dmgotravel-prod-alb`):** Subredes públicas A/B, `drop_invalid_header_fields = true`, listener `:443` (`ELBSecurityPolicy-TLS13-1-2-2021-06`) hacia target group `dmgotravel-prod-api-tg` (`HTTP :8080`, health check `GET /health` cada 15 s).
+- **EC2 (`i-048d5a1d31d55de99`):** Amazon Linux 2023 (`x86_64`), tipo `t3.small` (2 vCPU, 2 GiB RAM), subred privada App A, volumen raíz `gp3` 20 GiB cifrado con KMS, **IMDSv2 obligatorio** (`http_tokens = required`, `hop_limit = 2`), sin par SSH y etiqueta `Role = dmgotravel-api` para selección por SSM.
 
-- Certificado ACM **en `us-east-1`** (requisito de CloudFront) para `dmgotravel.com` y `www.dmgotravel.com`.
-- Web ACL de WAF con *scope* `CLOUDFRONT` (también en `us-east-1`) con:
-  - `AWSManagedRulesCommonRuleSet` (excluyendo `SizeRestrictions_BODY` para las rutas de subida de imágenes ≤ 5 MB);
-  - `AWSManagedRulesKnownBadInputsRuleSet`;
-  - `AWSManagedRulesAmazonIpReputationList`;
-  - regla *rate-based* por IP (p. ej. 1 000 solicitudes / 5 min) y una más estricta para `/api/v1/auth/*`.
-- TLS mínimo `TLSv1.2_2021`, HTTP → HTTPS, HTTP/2 y HTTP/3.
-- *Response headers policy* con HSTS, `X-Content-Type-Options`, `Referrer-Policy` y CSP para el frontend.
+## 4.4 Amazon RDS for PostgreSQL (`infra/terraform/modules/data`)
+- Instancia `dmgotravel-prod-db` (`db.t4g.micro`), motor **PostgreSQL `16.16`**, almacenamiento `gp3` 20 GiB (autoescalado hasta 100 GiB) cifrado con clave KMS dedicada (`alias/dmgotravel-prod-data`).
+- `PubliclyAccessible = false`, grupo de parámetros `postgres16` con `rds.force_ssl = 1` y `log_min_duration_statement = 500`, contraseña maestra gestionada por RDS en Secrets Manager, rol de aplicación `dmgotravel_app` de privilegio acotado, `deletion_protection = true` y backups automáticos.
 
-## 4.3 S3 · Frontend
+## 4.5 AWS Secrets Manager, CloudWatch y Entrega Continua OIDC
+- **Secrets Manager (`dmgotravel/prod/api`):** Almacena cifrados con KMS `ConnectionStrings__DefaultConnection`, `Jwt__PrivateKeyPem` (RSA-2048), `Culqi__*`, `Resend__ApiKey` / `Resend__WebhookSecret` y `GoogleOAuth__*`.
+- **CloudWatch (`/dmgotravel/prod/api`):** Retención de 30 días + tópico SNS `dmgotravel-prod-alarms` con 8 alarmas (ALB `5xx`, `UnHealthyHostCount`, latencia `p95 > 1s`, CPU/Status EC2 y CPU/Espacio/Conexiones RDS).
+- **CI/CD (`AiColleman/GOTRAVEL`):** `.github/workflows/ci.yml` valida `.NET 10`, PostgreSQL, Redis, RabbitMQ, Vitest/Vite y `terraform fmt/validate`. Al aprobar en `main`, `.github/workflows/deploy-aws.yml` asume por **OIDC** el rol `dmgotravel-prod-gha-deploy` (cero llaves AWS en GitHub), publica `dmgotravel-api:<git-sha>` en **Amazon ECR** (`IMMUTABLE`), sincroniza el SPA en S3 invalidando CloudFront y ejecuta `/opt/dmgotravel/deploy.sh <sha>` vía **SSM Run Command** con verificación `/health` (120 s) y *rollback* automático al SHA previo ante cualquier fallo.
 
-- Bucket privado con *Block Public Access* completo y política que solo permite `s3:GetObject` al principal `cloudfront.amazonaws.com` condicionado al ARN de la distribución (**OAC**).
-- Contenido: salida de `npm run build` de `frontend-peru-premium/` (React 19 · TypeScript · Vite).
-- Versionado activado para poder restaurar un despliegue anterior.
+---
 
-## 4.4 Application Load Balancer
+# 5. Rendimiento y validación medida en producción
 
-- En las dos subredes públicas; *listener* 443 con certificado ACM regional (`sa-east-1`) para `origin-api.dmgotravel.com`; *listener* 80 → redirección 301 a 443.
-- *Target group* HTTP:8080 (tipo `instance`) con *health check* `GET /health`, código esperado `200`, intervalo 15 s, umbral sano 2, no sano 3.
-- *Deregistration delay* 30 s para despliegues sin cortes abruptos.
-- Logs de acceso en un bucket S3 de logs (opcional en v1).
+Resultados verificados contra la infraestructura desplegada (detalle completo en [`validacion-despliegue-aws.md`](../05-validacion-aws/validacion-despliegue-aws.md)):
 
-## 4.5 Amazon EC2
-
-| Atributo | Valor v1 |
+| Prueba ejecutada | Resultado medido |
 |---|---|
-| AMI | Amazon Linux 2023 (x86_64) |
-| Tipo | `t3.small` (2 vCPU, 2 GiB) — revisar con métricas reales |
-| Subred | Privada de aplicación AZ A |
-| Disco | EBS gp3 20 GiB cifrado (KMS) |
-| Metadatos | IMDSv2 obligatorio (`HttpTokens=required`, *hop limit* 2 para contenedores) |
-| Acceso | AWS Systems Manager (Session Manager / Run Command). Sin par de claves SSH ni puerto 22. |
-| Software | Docker, AWS CLI v2, agente SSM (preinstalado), script `/opt/dmgotravel/deploy.sh` |
-| Contenedor | Imagen ECR `dmgotravel-api:<commit-sha>`, `--restart unless-stopped`, `-p 8080:8080`, log driver `awslogs` |
+| **Línea base `k6` (`50 VUs`, 20 s)** | `7,101` peticiones (`352.94 req/s`), **`p95 = 144.51 ms`**, **`0.00%` errores** |
+| **Estrés `k6` (`2,000 VUs` pico, 70 s)** | `105,663` peticiones (`1,497.20 req/s`), **`p95 = 219.54 ms`**, **`99.91%` HTTP 200** (`0.08%` `5xx`), `389 MB` servidos |
+| **Rollback operativo por SHA (SSM)** | Reversión completa de contenedor verificando `/health = 200` en **8 segundos** |
+| **Persistencia S3 + Aislamiento** | Objetos en `media/*` intactos tras reemplazos de contenedor; acceso directo a S3 (`403`) y ALB/RDS bloqueado |
 
-El contenedor es **stateless**: Data Protection keys en PostgreSQL, multimedia en S3, sin dependencias del disco local.
+---
 
-## 4.6 Amazon RDS for PostgreSQL
+# 6. Ruta de evolución prevista (sin rediseñar capas de negocio)
 
-| Atributo | Valor v1 |
+| Necesidad futura | Cambio declarativo soportado por el código actual |
 |---|---|
-| Motor | PostgreSQL 16 |
-| Clase | `db.t4g.micro` (escalable a `db.t4g.small`) |
-| Despliegue | Single-AZ en v1 (DB subnet group en 2 AZ; Multi-AZ como evolución) |
-| Almacenamiento | gp3 20 GiB, autoescalado hasta 100 GiB, cifrado con KMS |
-| Red | Subredes privadas de datos, `PubliclyAccessible=false` |
-| TLS | Parámetro `rds.force_ssl=1`; cadena de conexión con `SSL Mode=Require` |
-| Backups | Automáticos 7 días + snapshot final; *deletion protection* activada |
-| Credenciales | Usuario maestro gestionado por RDS en Secrets Manager; usuario de aplicación `dmgotravel_app` con privilegios sobre su base de datos |
-
-## 4.7 S3 · Multimedia
-
-- Bucket privado (`dmgotravel-media-<cuenta>-sa-east-1`) con *Block Public Access*, cifrado SSE-S3 (o SSE-KMS), versionado.
-- Acceso **solo** desde el rol de instancia EC2 (`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` sobre el prefijo `media/`).
-- El backend sigue sirviendo las imágenes públicas por `GET /api/v1/media/{assetId}` (control de publicación `IsAssetPubliclyReadableAsync` intacto); CloudFront puede cachear esa ruta en una fase posterior.
-- Adaptador nuevo `S3MediaStorage` (implementa `IMediaStorage`) en `DMGoTravel.Infrastructure`.
-
-## 4.8 AWS Secrets Manager
-
-Secreto JSON `dmgotravel/prod/api` con los valores sensibles (ver §6). El script de despliegue lo lee con el rol de la instancia y genera un archivo de entorno temporal (`chmod 600`) que se pasa a `docker run --env-file` y se elimina tras el arranque.
-
-## 4.9 Amazon CloudWatch
-
-- Grupo de logs `/dmgotravel/prod/api` (retención 30 días) mediante el *log driver* `awslogs`.
-- Alarmas (notificación SNS por correo): ALB `HTTPCode_Target_5XX_Count`, `UnHealthyHostCount ≥ 1`, `TargetResponseTime p95`, EC2 `CPUUtilization` y `StatusCheckFailed`, RDS `CPUUtilization`, `FreeStorageSpace`, `DatabaseConnections`, WAF `BlockedRequests` (informativa).
-
-## 4.10 Amazon ECR, GitHub Actions y Systems Manager
-
-```text
-push a main
-   |
-   v
-GitHub Actions  (ci.yml: build + tests .NET y frontend)
-   |
-   v
-deploy-aws.yml  (OIDC -> rol IAM gha-deploy)
-   |-- docker build -> push ECR dmgotravel-api:<sha>
-   |-- npm run build -> aws s3 sync -> CloudFront invalidation (/index.html)
-   '-- aws ssm send-command (AWS-RunShellScript) -> /opt/dmgotravel/deploy.sh <sha>
-                                                       |
-                                                       |-- docker pull <sha>
-                                                       |-- leer secreto -> env-file
-                                                       |-- reemplazar contenedor
-                                                       '-- verificar GET /health = 200 (si falla: volver al SHA anterior)
-```
-
-- ECR con *tag immutability* y *scan on push*; política de ciclo de vida que conserva las últimas 20 imágenes.
-- Rollback: re-ejecutar el workflow (`workflow_dispatch`) con el SHA anterior.
-
----
-
-# 5. Flujos
-
-## 5.1 Petición de API
-
-```mermaid
-sequenceDiagram
-    actor U as Usuario
-    participant CF as CloudFront + WAF
-    participant ALB as ALB
-    participant API as EC2 · DMGOTRAVEL API
-    participant DB as RDS PostgreSQL
-
-    U->>CF: HTTPS GET /api/v1/catalog
-    CF->>CF: Reglas WAF / rate limit
-    CF->>ALB: HTTPS + X-Origin-Verify
-    ALB->>API: HTTP :8080 (X-Forwarded-For / Proto)
-    API->>DB: Consulta (TLS)
-    DB-->>API: Resultado
-    API-->>U: 200 JSON
-```
-
-## 5.2 Pago con Culqi
-
-Sin cambios funcionales respecto a `002-pagos`. El webhook se registra en Culqi como `https://dmgotravel.com/api/v1/webhooks/culqi` y entra por CloudFront + WAF → ALB → API (validación HMAC-SHA256 e idempotencia intactas). Igual para Resend: `https://dmgotravel.com/api/v1/webhooks/resend`.
-
-## 5.3 Trabajos en segundo plano
-
-`ReservationExpiryWorker`, `NotificationDispatchWorker`, `PendingAuditRecoveryWorker`, `IdempotencyCleanupService` y `ExportCleanupService` se ejecutan dentro del mismo contenedor en modo `Messaging:Provider=InProcess` sobre las tablas *outbox* de PostgreSQL. Con una sola instancia EC2 no hay ejecución duplicada; los workers ya son idempotentes para una evolución multi-instancia.
-
----
-
-# 6. Configuración y secretos
-
-| Variable | Origen | Valor producción |
-|---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | script de despliegue | `Production` |
-| `ConnectionStrings__DefaultConnection` | Secrets Manager | `Host=<rds-endpoint>;Port=5432;Database=dmgotravel;Username=dmgotravel_app;Password=...;SSL Mode=Require` |
-| `Database__AutoMigrateOnStartup` | script | `true` (instancia única; ver research R8) |
-| `Jwt__PrivateKeyPem` | Secrets Manager | PEM PKCS#8 |
-| `Jwt__Issuer` / `Jwt__Audience` | script | `DMGoTravel.Api` / `DMGoTravel.Client` |
-| `Culqi__PublicKey` / `Culqi__SecretKey` / `Culqi__WebhookSecret` | Secrets Manager | — |
-| `Resend__ApiKey` / `Resend__WebhookSecret` | Secrets Manager | — |
-| `Resend__FromEmail` / `Resend__FrontendBaseUrl` | script | `notificaciones@dmgotravel.com` / `https://dmgotravel.com` |
-| `GoogleOAuth__ClientId` / `GoogleOAuth__ClientSecret` | Secrets Manager | — |
-| `GoogleOAuth__RedirectUri` / `GoogleOAuth__FrontendBaseUrl` | script | `https://dmgotravel.com/acceso` / `https://dmgotravel.com` |
-| `Cors__AllowedOrigins__0` | script | `https://dmgotravel.com` |
-| `AuthCookies__SameSite` | script | `Lax` |
-| `Media__Provider` | script | `S3` |
-| `S3Media__BucketName` / `S3Media__Region` / `S3Media__KeyPrefix` | script | `<bucket>` / `sa-east-1` / `media/` |
-| `Caching__Provider` | script | `Memory` |
-| `Messaging__Provider` | script | `InProcess` |
-| `AdminBootstrap__*` | Secrets Manager (solo primer arranque) | — |
-
-Las credenciales de AWS **no** se configuran como variables: el SDK usa la cadena por defecto (rol de instancia vía IMDSv2). El contrato completo está en [`runtime-config-contract.md`](../../specs/015-aws-deployment/contracts/runtime-config-contract.md).
-
----
-
-# 7. Seguridad (resumen)
-
-- S3 privado + OAC; RDS en subredes privadas sin acceso público.
-- Security Groups encadenados por origen (CloudFront → ALB → EC2 → RDS).
-- IAM de mínimo privilegio: rol de instancia EC2 y rol OIDC de GitHub con permisos acotados a recursos concretos.
-- TLS extremo a extremo hasta el ALB; TLS hacia RDS; IMDSv2; EBS/RDS/S3 cifrados.
-- Sin SSH público; acceso operativo solo por SSM Session Manager (auditado en CloudTrail).
-- Secretos solo en Secrets Manager; ninguno en Git, imagen Docker o GitHub.
-
----
-
-# 8. API Gateway
-
-No se implementa un API Gateway independiente (ADR-017 sigue vigente). CloudFront + ALB cubren TLS, WAF, rate limiting perimetral y enrutamiento por ruta.
-
----
-
-# 9. Evolución
-
-| Necesidad | Evolución prevista |
-|---|---|
-| Alta disponibilidad de cómputo | Auto Scaling Group (mín. 2, AZ A/B) detrás del mismo ALB |
-| Caché distribuida multi-instancia | Amazon ElastiCache for Redis → `Caching__Provider=Redis` (ADR-019) |
-| Mensajería desacoplada | Amazon MQ for RabbitMQ → `Messaging__Provider=RabbitMq` (ADR-018) |
-| Alta disponibilidad de datos | RDS Multi-AZ |
-| Cache de multimedia | Behavior CloudFront para `/api/v1/media/*` con caché |
-| Reducir coste de NAT | VPC Interface Endpoints (ECR, SSM, Secrets Manager, Logs) o NAT por instancia |
-
-Estas opciones no forman parte de la primera versión en AWS.
+| Escalado horizontal multi-instancia | Auto Scaling Group (2+ instancias EC2 en AZ A/B) detrás del mismo ALB |
+| Caché y rate-limiting multi-nodo | Amazon ElastiCache for Redis 7 → `Caching__Provider=Redis` (`ADR-019`) |
+| Mensajería distribuida multi-consumidor | Amazon MQ for RabbitMQ 4 → `Messaging__Provider=RabbitMq` (`ADR-018`) |
+| Alta disponibilidad de base de datos | Activar `multi_az = true` en `module.data` (Amazon RDS Multi-AZ) |
+| Endurecimiento WAF tras observación | Cambiar `waf_count_mode = false` en `production.tfvars` para modo `Block` |

@@ -1,9 +1,13 @@
 # Nivel 1 · Diagrama de contexto del sistema
 
+> **Proyecto:** DMGOTRAVEL (`https://dmgotravell.lat`)  
+> **Modelo:** C4 · Nivel 1 de 4 · **Estado:** Implementado y desplegado en AWS (`ADR-020`, `Specs 001`–`016`)
+
+---
+
 ## 1. Objetivo
 
-Mostrar **DMGOTRAVEL como una sola caja**: quiénes utilizan la plataforma de servicios turísticos y con qué sistemas externos se comunica. Esta vista presenta el alcance general del sistema sin descomponer su implementación.
-
+Mostrar **DMGOTRAVEL como una sola caja de software**: quiénes utilizan la plataforma de servicios turísticos en producción (`https://dmgotravell.lat`) y con qué sistemas externos y servicios gestionados de AWS interactúa, delimitando con precisión el alcance funcional del proyecto sin exponer todavía su división interna.
 
 ---
 
@@ -11,76 +15,58 @@ Mostrar **DMGOTRAVEL como una sola caja**: quiénes utilizan la plataforma de se
 
 ![Diagrama de contexto de DMGOTRAVEL](../../img/nivel1-contexto-dmgotravel.jpeg)
 
-Las flechas indican el sentido de las interacciones descritas; no representan una secuencia temporal ni el recorrido de cada petición. Las personas se muestran en azul oscuro, el sistema en alcance en azul y los sistemas externos en gris.
+Las flechas indican el sentido principal de las interacciones de negocio e integración. Las personas se representan en azul oscuro (`#08427B`), el sistema en alcance en azul C4 (`#1168BD`), los proveedores SaaS externos en gris pizarra (`#475569`) y el servicio gestionado de objetos en AWS en azul oscuro con acento naranja (`#232F3E` / `#FF9900`).
 
 ---
 
 ## 3. Personas (usuarios)
 
-| Persona | Descripción | Qué hace en el sistema |
+| Persona | Rol en el sistema | Responsabilidades y operaciones |
 |---|---|---|
-| **Cliente** | Usuario final que explora el catálogo público y contrata servicios turísticos (al registrarse o autenticarse con rol `client`). | Consulta sin autenticarse ofertas turísticas activas, detalles, itinerarios, imágenes, alojamientos y disponibilidad; se registra o inicia sesión con credenciales locales o Google; crea reservas de tour con alojamiento opcional, realiza pagos, consulta sus reservas y cancela las propias pendientes. Actualiza sus datos autorizados y solicita la baja lógica de su cuenta. |
-| **Administrador** | Usuario autorizado con rol `admin`, responsable de la operación de DMGOTRAVEL. | Gestiona ofertas, hoteles, tipos de habitación, tarifas, inventario y multimedia; consulta clientes y todas las reservas, aplica transiciones válidas y revisa auditoría, indicadores y reportes. |
+| **Cliente / Viajero** | Visitante anónimo o usuario autenticado con rol `client`. | Explora sin autenticarse el catálogo público de tours, paquetes, insignias **«En Tendencia»**, hoteles aliados, disponibilidad nocturna y unidades de movilidad turística; se registra o inicia sesión con credenciales propias o **Google OAuth 2.0 (PKCE)**; crea reservas turísticas con alojamiento opcional, realiza pagos con **Culqi**, descarga su **Voucher Turístico Oficial en PDF con código QR firmado (`HMAC-SHA256`)**, cancela sus reservas pendientes, gestiona su perfil y solicita la baja lógica de su cuenta. |
+| **Administrador** | Usuario autorizado con rol `admin`. | Gestiona ofertas turísticas, itinerarios, salidas y cupos; administra hoteles aliados, tipos de habitación, tarifas e inventario por noche; gestiona el catálogo informativo de movilidad y activos multimedia; opera reservas y casos de reembolso; consulta clientes, indicadores comerciales, exportaciones asíncronas CSV, bitácora de auditoría inmutable y el panel de observabilidad de infraestructura (`/admin/infraestructura`). |
 
-El actor **Cliente** engloba tanto la etapa de exploración pública del catálogo (previa al inicio de sesión) como las operaciones autenticadas de reserva, pago y autogestión de cuenta. No se incorporan vendedores, hoteleros con portal propio ni operadores de ERP como actores, porque esos accesos no están definidos en los requisitos actuales. La administración de hoteles se realiza dentro de DMGOTRAVEL por el administrador.
+El actor **Cliente / Viajero** unifica la navegación pública previa al inicio de sesión y las operaciones autenticadas de contratación y postventa. No existen portales externos para hoteleros, transportistas ni vendedores comisionistas: toda la operación comercial y de inventario se gobierna centralizadamente desde el panel administrativo de DMGOTRAVEL.
 
 ---
 
-## 4. Sistemas
+## 4. Sistemas en alcance y externos
 
-| Sistema | Tipo | Responsabilidad | Quién lo construye |
+| Sistema | Clasificación | Responsabilidad | Proveedor / Propietario |
 |---|---|---|---|
-| **DMGOTRAVEL** | Sistema en alcance. | Permite consultar y administrar ofertas turísticas y alojamiento, gestionar cuentas, disponibilidad, reservas y pagos, enviar confirmaciones y obtener reportes y auditoría. | El equipo del proyecto. |
-| **Culqi** | Sistema externo de pagos. | Procesa operaciones de pago y proporciona resultados y eventos que DMGOTRAVEL debe validar antes de confirmar una reserva. | Proveedor Culqi. |
-| **Resend** | Sistema externo de correo. | Recibe solicitudes de envío y gestiona el envío de correos transaccionales de confirmación al cliente. | Proveedor Resend. |
-| **Google** | Sistema externo de identidad. | Permite autenticar al usuario mediante su identidad de Google; DMGOTRAVEL valida el resultado y administra la cuenta y sus tokens propios. | Google. |
-| **Amazon S3 (Multimedia)** | Servicio de almacenamiento de objetos (privado, IAM). | Almacena objetos multimedia del catálogo, incluidos los asociados a ofertas y hoteles, y permite su gestión y recuperación (`ADR-020`). | Amazon Web Services (AWS). |
+| **DMGOTRAVEL** | Sistema en alcance (`https://dmgotravell.lat`). | Plataforma web y monolito modular de servicios turísticos en Perú. Gobierna identidad, catálogo, alojamiento nocturno, movilidad, reservas atómicas, validación idempotente de pagos/reembolsos, vouchers PDF+QR, notificaciones recuperables, reportes, exportaciones y auditoría sobre AWS (`ADR-020`). | Equipo del proyecto DMGOTRAVEL. |
+| **Google Identity** | Sistema externo de identidad. | Provee autenticación federada mediante OAuth 2.0 / OpenID Connect con PKCE. DMGOTRAVEL valida la identidad devuelta y emite sus propios JWT RS256 y cookies `RefreshToken`. | Google Cloud Platform. |
+| **Culqi** | Sistema externo de pagos. | Tokeniza medios de pago en el navegador, procesa cobros y reembolsos en soles (`PEN`) y notifica eventos asíncronos firmados que DMGOTRAVEL verifica antes de confirmar reservas. | Culqi. |
+| **Resend** | Sistema externo de correo transaccional. | Entrega correos de verificación de cuenta, recuperación de acceso, confirmaciones de pago, recordatorios y enlaces de voucher desde el dominio verificado `@dmgotravell.lat` (DKIM/SPF/DMARC), y reporta eventos de entrega o rebote vía Webhooks Svix. | Resend. |
+| **Amazon S3 (Multimedia)** | Servicio gestionado de objetos (privado, IAM). | Almacena de forma durable y privada las imágenes del catálogo turístico, hoteles y movilidad bajo el prefijo `media/*`, consumido exclusivamente por el backend mediante `S3MediaStorage` (`ADR-020`). | Amazon Web Services (AWS). |
 
-Amazon S3 se representa por la integración de almacenamiento de objetos que consume DMGOTRAVEL (mediante `S3MediaStorage`), no como base de datos del negocio. La persistencia propia, la aplicación web, las tareas programadas y los módulos forman parte de la caja DMGOTRAVEL y se detallan en otros niveles. El hosting, DNS y protección perimetral corresponden a vistas de contenedores o despliegue; no se convierten en actores del negocio en este diagrama.
+> **Criterio de modelado C4:** Amazon S3 (Multimedia) aparece como dependencia externa de almacenamiento de objetos consumida vía AWS SDK/IAM, mientras que la aplicación web SPA, la API y la base de datos transaccional PostgreSQL 16 (Amazon RDS) forman parte interna de la caja **DMGOTRAVEL** y se descomponen en el [Nivel 2](Nivel2-DiagramadeContenedores.md). Los componentes perimetrales de red y CDN (Route 53, CloudFront, AWS WAF y ALB) se documentan en el Nivel 2 y en [arquitectura-de-despliegue.md](../02-arquitectura/arquitectura-de-despliegue.md).
 
 ---
 
-## 5. Relaciones
+## 5. Relaciones de contexto
 
-| Origen | Destino | Descripción | Protocolo |
+| Origen | Destino | Descripción | Protocolo / Canal |
 |---|---|---|---|
-| Cliente | DMGOTRAVEL | Consulta ofertas y alojamientos públicos, detalles y disponibilidad; se registra, se autentica, reserva, inicia pagos, consulta sus reservas y gestiona su cuenta. | — |
-| Administrador | DMGOTRAVEL | Administra oferta e inventario, gestiona reservas y consulta clientes, auditoría y reportes. | — |
-| DMGOTRAVEL | Culqi | Solicita procesar pagos y consulta resultados cuando corresponde al flujo definido. | HTTPS / API del proveedor. |
-| Culqi | DMGOTRAVEL | Notifica eventos de pago para validación y procesamiento idempotente. | HTTPS / Webhooks. |
-| DMGOTRAVEL | Resend | Solicita enviar al cliente la confirmación o comprobante después de validar el pago. | HTTPS / API del proveedor. |
-| DMGOTRAVEL | Google | Solicita autenticación externa y valida la información de identidad devuelta. | HTTPS / OAuth 2.0 y OpenID Connect. |
-| DMGOTRAVEL | Amazon S3 (Multimedia) | Almacena, recupera y gestiona archivos multimedia del catálogo (acceso privado mediante IAM). | HTTPS / AWS SDK (S3). |
-
-> En el nivel 1 no se indica el protocolo entre personas y sistema: eso se detalla en el nivel 2. Los protocolos de integración son una descripción general; los contratos y mecanismos concretos deben detallarse en los documentos técnicos correspondientes.
-
-La relación con Google resume el flujo de autenticación; no descompone redirecciones del navegador ni intercambios de tokens. La relación con Resend resume la solicitud de entrega al cliente; el diagrama no modela su buzón o proveedor de correo. Culqi se muestra con dos relaciones porque las notificaciones asíncronas son una interacción distinta de las solicitudes de pago.
+| **Cliente / Viajero** | **DMGOTRAVEL** | Consulta catálogo, hoteles y movilidad; se registra/autentica, reserva, paga, descarga vouchers PDF+QR y gestiona su perfil. | HTTPS (`https://dmgotravell.lat`) |
+| **Administrador** | **DMGOTRAVEL** | Administra catálogo, inventario nocturno, movilidad, multimedia, reservas, reembolsos, reportes, exportaciones, auditoría e infraestructura. | HTTPS (`https://dmgotravell.lat/admin`) |
+| **DMGOTRAVEL** | **Google Identity** | Inicia flujo OAuth 2.0 con PKCE e intercambia código de autorización para validar la identidad externa del viajero. | HTTPS / OAuth 2.0 & OIDC |
+| **DMGOTRAVEL** | **Culqi** | Solicita cargos y reembolsos con montos calculados exclusivamente por el backend. | HTTPS / REST API (`api.culqi.com`) |
+| **Culqi** | **DMGOTRAVEL** | Notifica resultados de pago al endpoint `/api/v1/webhooks/culqi` para validación de firma HMAC e idempotencia. | HTTPS / Webhook firmado |
+| **DMGOTRAVEL** | **Resend** | Solicita envío de correos transaccionales desde `DM GO TRAVEL <notificaciones@dmgotravell.lat>`. | HTTPS / REST API (`api.resend.com`) |
+| **Resend** | **DMGOTRAVEL** | Notifica eventos `email.delivered`, `email.bounced`, `email.complained` y `email.delivery_delayed` a `/api/v1/webhooks/resend`. | HTTPS / Webhook Svix firmado |
+| **DMGOTRAVEL** | **Amazon S3 (Multimedia)** | Guarda, lee y elimina objetos multimedia validados (*magic bytes* `≤ 5 MB`) en bucket privado sin acceso público. | HTTPS / AWS SDK (`IAmazonS3` + Rol IAM) |
 
 ---
 
-## 6. Decisiones y supuestos
+## 6. Decisiones arquitectónicas y estado de implementación (`Specs 001`–`016`)
 
-| # | Decisión o supuesto | Motivo |
+| # | Decisión consolidada | Estado implementado en producción |
 |---|---|---|
-| 1 | DMGOTRAVEL se representa como un único sistema. | El nivel 1 explica el contexto; no separa frontend, backend, módulos ni tareas internas. |
-| 2 | Se distinguen únicamente cliente y administrador (unificando la navegación pública en el cliente). | Aunque el catálogo es público y las reservas/perfiles requieren identidad (`client`), la consulta previa forma parte del flujo natural del mismo cliente, mientras que las operaciones de negocio requieren rol `admin`. |
-| 3 | La autenticación local pertenece a DMGOTRAVEL; Google es una alternativa externa. | El sistema administra credenciales locales y emite sus propios tokens después de autenticar al usuario. No utiliza Google como base de datos de usuarios del negocio. |
-| 4 | Culqi procesa pagos; DMGOTRAVEL no almacena datos sensibles de tarjetas. | Respeta RN-18 y separa la gestión del servicio turístico del procesamiento de tarjetas. |
-| 5 | Una reserva se confirma únicamente tras validar un pago exitoso. | Los eventos de Culqi se procesan de manera idempotente; un cambio administrativo manual no sustituye la evidencia del pago. |
-| 6 | Resend es el canal de correo definido para las confirmaciones. | RF09 ya establece este proveedor; no se deja el canal de notificación como una decisión pendiente ni se añaden SMS o WhatsApp. |
-| 7 | Amazon S3 es el almacenamiento de objetos para multimedia (`ADR-020`). | RF24 define el almacenamiento externo de archivos en bucket privado. Las reservas, pagos y datos del negocio permanecen bajo responsabilidad de DMGOTRAVEL. |
-| 8 | Los hoteles se administran en DMGOTRAVEL, sin una integración externa de reservas hoteleras definida. | No se presume una API de hoteles, un ERP, un courier ni un portal de vendedores que el proyecto no contempla. |
-| 9 | Los sistemas externos no se modifican como parte del proyecto. | DMGOTRAVEL se integra mediante sus contratos y adapta las respuestas a sus reglas internas. |
-| 10 | La figura describe el diseño objetivo documentado. | No certifica que las integraciones estén desplegadas ni que existan contratos productivos configurados. |
-
-### Pendientes por definir
-
-| Tema | Detalle |
-|---|---|
-| Integración detallada de Culqi | Precisar el flujo de pago, operaciones utilizadas, validación de autenticidad de eventos, conciliación de resultados desconocidos y tratamiento de pagos tardíos o duplicados. |
-| Cancelaciones posteriores al pago | Definir la política administrativa de cancelación y devolución; no habilitar una devolución automática por asumirla en este diagrama. |
-| Identidad y sesiones | Especificar expiración, rotación y revocación de tokens, vinculación de cuentas Google, recuperación de contraseña y verificación de correo. |
-| Comprobante y correo | Definir contenido, formato y política de reintentos. El uso de Resend ya está decidido; no se presupone un comprobante tributario electrónico. |
-| Gestión de multimedia | Detallar acceso público o firmado, límites y validaciones de carga, conservación y limpieza de archivos sin referencia. |
-
----
+| 1 | **Autoridad financiera exclusiva en el backend (`RN-09`).** | DMGOTRAVEL calcula precios, impuestos y subtotales de tour + hotel y los congela en *snapshots* históricos (`ReservationOfferSnapshot`, `ReservationLodgingSnapshot`). |
+| 2 | **Aislamiento PCI con Culqi (`RN-18`).** | El backend jamás recibe ni almacena PAN/CVV; opera con tokens de Culqi Checkout, valida firmas HMAC (`HmacWebhookSignatureVerifier`) y deduplica eventos en `ProcessedWebhookEvent`. |
+| 3 | **Confirmación verificada por pago e idempotencia.** | Una reserva pasa de `Pending` a `Confirmed` únicamente tras evidencia de pago validada; incluye soporte administrativo de reembolsos (`RefundCase` + `CulqiHttpRefundGateway`). |
+| 4 | **Identidad propia + federación Google OAuth 2.0.** | Tokens de acceso firmados con **RSA-2048 (`RS256`)** de corta duración (5 min) y rotación de `RefreshToken` en cookies `HttpOnly`, `Secure`, `SameSite=Lax` bajo dominio unificado *same-origin*. |
+| 5 | **Notificaciones desacopladas con dominio verificado.** | Persistencia en *Transactional Outbox* (`NotificationDelivery`) despachada asíncronamente vía Resend con DKIM/SPF/DMARC sobre `dmgotravell.lat` y trazabilidad de incidentes vía Svix. |
+| 6 | **Vouchers oficiales verificables sin sesión.** | Generación nativa `%PDF-1.4` (`VoucherPdfBuilder`) con código QR vectorial firmado mediante `HMAC-SHA256` verificable en `/api/v1/vouchers/verify` (`Spec 016`). |
+| 7 | **Multimedia privada en Amazon S3 (`ADR-020`).** | Bucket `dmgotravel-prod-media-*` con *Block Public Access* total (`403` directo), validación de cabeceras binarias JPEG/PNG/WebP y entrega controlada en `/api/v1/media/{assetId}`. |
