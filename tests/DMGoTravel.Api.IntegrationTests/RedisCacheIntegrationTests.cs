@@ -28,14 +28,14 @@ public sealed class RedisCacheIntegrationTests : ApiTestBase
     private static string RedisEndpoint =>
         Environment.GetEnvironmentVariable("Redis__ConnectionString") is { Length: > 0 } envRedis
             ? envRedis
-            : "localhost:6379";
+            : "127.0.0.1:6379";
 
     [Fact(DisplayName = "US1 / ADR-019: Redis sirve lecturas públicas e invalida en O(1) por epoch entre múltiples réplicas")]
     public async Task Redis_ShouldServePublicReads_AndInvalidateAcrossMultipleReplicasOnAdminMutation()
     {
         var prefix = $"dmgo:it:{Guid.NewGuid():N}:";
 
-        using var mux = await ConnectionMultiplexer.ConnectAsync($"{RedisEndpoint},abortConnect=false,connectTimeout=2000");
+        using var mux = await ConnectionMultiplexer.ConnectAsync($"{RedisEndpoint},abortConnect=false,connectTimeout=5000");
         mux.IsConnected.Should().BeTrue("el contenedor local de Redis debe estar accesible para la suite de integración 014");
         var redisDb = mux.GetDatabase();
 
@@ -127,7 +127,7 @@ public sealed class RedisCacheIntegrationTests : ApiTestBase
     {
         var prefix = $"dmgo:it:rp06:{Guid.NewGuid():N}:";
 
-        using var mux = await ConnectionMultiplexer.ConnectAsync($"{RedisEndpoint},abortConnect=false,connectTimeout=2000");
+        using var mux = await ConnectionMultiplexer.ConnectAsync($"{RedisEndpoint},abortConnect=false,connectTimeout=5000");
         var server = mux.GetServers()[0];
 
         await using var replica = CreateRedisReplicaFactory(RedisEndpoint, prefix);

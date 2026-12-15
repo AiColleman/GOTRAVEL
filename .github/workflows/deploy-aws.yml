@@ -83,6 +83,7 @@ jobs:
           FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
           CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
           VITE_API_BASE_URL: ""
+          VITE_CULQI_PUBLIC_KEY: ${{ vars.VITE_CULQI_PUBLIC_KEY }}
         run: |
           cd frontend-peru-premium
           npm ci

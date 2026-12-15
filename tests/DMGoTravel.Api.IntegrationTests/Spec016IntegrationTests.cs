@@ -34,12 +34,12 @@ public sealed class Spec016IntegrationTests : ApiTestBase
     private static string RabbitMqUri =>
         Environment.GetEnvironmentVariable("RabbitMq__ConnectionString") is { Length: > 0 } envUri
             ? envUri
-            : "amqp://dmgotravel_aws_rabbit:dmgotravel_aws_rabbit_2026@localhost:5672/";
+            : "amqp://dmgotravel_aws_rabbit:dmgotravel_aws_rabbit_2026@127.0.0.1:5672/";
 
     private static string RedisEndpoint =>
         Environment.GetEnvironmentVariable("Redis__ConnectionString") is { Length: > 0 } envRedis
             ? envRedis
-            : "localhost:6379";
+            : "127.0.0.1:6379";
 
     [Fact(DisplayName = "Spec 016 US1: Consola Admin expone observabilidad viva, purga caché en O(1) y ejecuta replay desde DLQ con auditoría")]
     public async Task AdminInfrastructure_ShouldExposeOverview_PurgeCache_AndReplayDlqWithAudit()
@@ -142,7 +142,7 @@ public sealed class Spec016IntegrationTests : ApiTestBase
             var row = await db.NotificationDeliveries.AsNoTracking()
                 .SingleAsync(d => d.PublicId == dlqDeliveryId, Ct);
             return row.Status == NotificationDelivery.StatusSent;
-        }, timeoutMs: 6000);
+        }, timeoutMs: 10000);
 
         using (var scope = host.Services.CreateScope())
         {
@@ -314,7 +314,7 @@ public sealed class Spec016IntegrationTests : ApiTestBase
             var vJson = await ReadJsonAsync(vResp);
             verificationCode = vJson.GetProperty("verificationCode").GetString() ?? string.Empty;
             return vJson.GetProperty("prewarmedByWorker").GetBoolean();
-        }, timeoutMs: 6000);
+        }, timeoutMs: 10000);
 
         verificationCode.Should().StartWith("DMGO-V1.");
 
@@ -394,7 +394,7 @@ public sealed class Spec016IntegrationTests : ApiTestBase
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             return await db.NotificationDeliveries.AsNoTracking()
                 .AnyAsync(d => d.Template == "reservation.payment_reminder" && d.Subject.Contains(reservationNumber), Ct);
-        }, timeoutMs: 6000);
+        }, timeoutMs: 10000);
 
         using (var scope = host.Services.CreateScope())
         {

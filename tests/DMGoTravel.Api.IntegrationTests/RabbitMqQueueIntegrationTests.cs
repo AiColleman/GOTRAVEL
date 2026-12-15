@@ -35,12 +35,12 @@ public sealed class RabbitMqQueueIntegrationTests : ApiTestBase
     private static string RabbitMqUri =>
         Environment.GetEnvironmentVariable("RabbitMq__ConnectionString") is { Length: > 0 } envUri
             ? envUri
-            : "amqp://dmgotravel_aws_rabbit:dmgotravel_aws_rabbit_2026@localhost:5672/";
+            : "amqp://dmgotravel_aws_rabbit:dmgotravel_aws_rabbit_2026@127.0.0.1:5672/";
 
     private static string RedisEndpoint =>
         Environment.GetEnvironmentVariable("Redis__ConnectionString") is { Length: > 0 } envRedis
             ? envRedis
-            : "localhost:6379";
+            : "127.0.0.1:6379";
 
     [Fact(DisplayName = "US2 / ADR-018: OutboxRelay publica en RabbitMQ, consumidor despacha en ≤2s e ignora reentregas duplicadas")]
     public async Task RabbitMq_OutboxNotification_ShouldDeliverQuicklyAndIgnoreDuplicateRedelivery()

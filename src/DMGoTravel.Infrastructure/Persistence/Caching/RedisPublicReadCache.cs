@@ -85,9 +85,10 @@ public sealed class RedisConnectionProvider : IDisposable
                 var timeoutMs = Math.Clamp(_options.OperationTimeoutMs, 50, 5000);
                 var config = ConfigurationOptions.Parse(_options.ConnectionString, ignoreUnknown: true);
                 config.AbortOnConnectFail = false;
-                // El handshake TCP inicial (especialmente con resolución localhost IPv6/IPv4 en Windows)
-                // necesita un margen razonable; las lecturas/escrituras siguen acotadas por OperationTimeoutMs (200 ms).
-                config.ConnectTimeout = Math.Max(2000, timeoutMs);
+                // El handshake TCP inicial (especialmente con resolución localhost IPv6/IPv4 en Windows,
+                // donde [::1] tarda >2000 ms en rechazarse antes del fallback a 127.0.0.1) necesita margen suficiente;
+                // las lecturas/escrituras siguen acotadas por OperationTimeoutMs (200 ms).
+                config.ConnectTimeout = Math.Max(5000, timeoutMs);
                 config.SyncTimeout = timeoutMs;
                 config.AsyncTimeout = timeoutMs;
                 config.ConnectRetry = 2;

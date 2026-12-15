@@ -99,9 +99,9 @@ public sealed class GetReservationVoucherQueryHandler
 
         var issuedAt = reservation.ConfirmedAtUtc ?? _clock.UtcNow;
         var token = _signatures.SignVoucher(reservation.PublicId, reservation.ReservationNumber, issuedAt);
-        var dto = VoucherProjection.ToDto(reservation, token, prewarmedByWorker: false);
-        await _cache.SetAsync("vouchers", cacheKey, dto, TimeSpan.FromHours(6), cancellationToken);
-        return dto;
+        // No sobrescribir la clave `meta:{id}` con prewarmedByWorker=false para evitar una condición de carrera
+        // con PrewarmReservationVoucherCommandHandler (que pre-calienta la misma clave con prewarmedByWorker=true).
+        return VoucherProjection.ToDto(reservation, token, prewarmedByWorker: false);
     }
 
     private async Task<Reservation> LoadAuthorizedReservationAsync(
