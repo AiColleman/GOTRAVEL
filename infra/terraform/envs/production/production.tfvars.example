@@ -1,6 +1,6 @@
 # Copiar a production.tfvars (ignorado por Git) y completar valores reales.
 
-aws_region  = "sa-east-1"
+aws_region  = "us-east-2"
 environment = "prod"
 
 # Despliegue inicial solo con dominio CloudFront (sin Route 53 ni dominio propio todavía)

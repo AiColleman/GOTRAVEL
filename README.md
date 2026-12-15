@@ -84,7 +84,7 @@ El administrador podrá gestionar catálogo, hoteles, disponibilidad, reservas, 
 
 # 📊 Estado del proyecto
 
-> **Fase actual: Specs `001`–`014` implementadas; Spec `015-aws-deployment` documentada y lista para implementación.** Monolito Modular en ASP.NET Core 10 con OpenAPI/Swagger, caché (`Memory` / `Redis` evolutivo), mensajería (`InProcess` / `RabbitMQ` evolutivo), integración HTTP con **Culqi** (tarjeta/Yape + devoluciones + webhooks HMAC), **Resend** (outbox + webhooks Svix), **Google OAuth 2.0 PKCE**, CI/CD y suites xUnit / Vitest / Playwright. Pendiente principal para salida a producción: aprovisionamiento e implementación en **AWS `sa-east-1`** según [`ADR-020`](docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y [`specs/015-aws-deployment/`](specs/015-aws-deployment/spec.md).
+> **Fase actual: Specs `001`–`014` implementadas; Spec `015-aws-deployment` documentada y lista para implementación.** Monolito Modular en ASP.NET Core 10 con OpenAPI/Swagger, caché (`Memory` / `Redis` evolutivo), mensajería (`InProcess` / `RabbitMQ` evolutivo), integración HTTP con **Culqi** (tarjeta/Yape + devoluciones + webhooks HMAC), **Resend** (outbox + webhooks Svix), **Google OAuth 2.0 PKCE**, CI/CD y suites xUnit / Vitest / Playwright. Pendiente principal para salida a producción: aprovisionamiento e implementación en **AWS `us-east-2` (Ohio)** + **`us-east-1`** para CloudFront/WAF/ACM según [`ADR-020`](docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y [`specs/015-aws-deployment/`](specs/015-aws-deployment/spec.md).
 
 | Área | Estado |
 |---|:---:|
@@ -110,7 +110,7 @@ El administrador podrá gestionar catálogo, hoteles, disponibilidad, reservas, 
 | Evidencias de validación Sprint 2 (`docs/05-validacion-sprint2/`) | ✅ |
 | Integraciones HTTP (Culqi pagos/devoluciones, Resend, Google OAuth PKCE) | ✅ |
 | Frontend React 19 + TypeScript + Vite (`frontend-peru-premium/`) | ✅ |
-| Producción AWS `sa-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, ECR, SSM) | ⏳ (`specs/015-aws-deployment`) |
+| Producción AWS `us-east-2` + Edge `us-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, ECR, SSM) | ⏳ (`specs/015-aws-deployment`) |
 
 ---
 
@@ -220,7 +220,7 @@ flowchart LR
         S3F[("S3 Frontend<br/>React 19 + TypeScript + Vite")]
     end
 
-    subgraph BACK["Backend (VPC 10.20.0.0/16 · sa-east-1)"]
+    subgraph BACK["Backend (VPC 10.20.0.0/16 · us-east-2)"]
         ALB["Application Load Balancer<br/>HTTPS · health checks"]
         EC2["Amazon EC2 (Docker)<br/>ASP.NET Core 10 · Monolito Modular :8080"]
 
@@ -395,7 +395,7 @@ Infrastructure ---> Domain
 | Tecnología | Uso |
 |---|---|
 | **Docker** | Contenedor del backend. |
-| **Amazon EC2 + ALB** | Hosting del contenedor del monolito (`sa-east-1`, sin SSH público). |
+| **Amazon EC2 + ALB** | Hosting del contenedor del monolito (`us-east-2`, sin SSH público). |
 | **Amazon Route 53** | Administración DNS del dominio. |
 | **Amazon CloudFront + AWS WAF** | CDN, TLS y protección perimetral única para frontend y API. |
 | **Amazon S3 (privado)** | Almacenamiento de frontend (OAC) y multimedia (IAM). |
@@ -585,7 +585,7 @@ GoogleOAuth__ClientSecret
 
 Media__Provider=S3
 S3Media__BucketName
-S3Media__Region=sa-east-1
+S3Media__Region=us-east-2
 S3Media__KeyPrefix=media/
 ```
 
@@ -663,9 +663,9 @@ El objetivo es evitar:
 
 ---
 
-# ☁️ Infraestructura y despliegue (AWS · `sa-east-1`)
+# ☁️ Infraestructura y despliegue (AWS · `us-east-2` + Edge `us-east-1`)
 
-La infraestructura productiva se despliega en **AWS `sa-east-1` (São Paulo)** según [`ADR-020`](./docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y [`specs/015-aws-deployment/`](./specs/015-aws-deployment/spec.md), sirviendo frontend y API bajo un **único dominio** (*same-origin*):
+La infraestructura productiva se despliega en **AWS `us-east-2` (Ohio)** para los recursos regionales (en cumplimiento de la SCP organizacional de la cuenta AWS `057122764582`, manteniendo portabilidad vía `var.aws_region` hacia regiones como `sa-east-1`) y en **`us-east-1`** para los servicios globales de borde (**CloudFront**, **AWS WAFv2** y certificado **ACM** de CloudFront), según [`ADR-020`](./docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md) y [`specs/015-aws-deployment/`](./specs/015-aws-deployment/spec.md), sirviendo frontend y API bajo un **único dominio** (*same-origin*):
 
 ```text
 Usuario -> Amazon Route 53 -> Amazon CloudFront + AWS WAF (HTTPS)
@@ -813,7 +813,7 @@ DMGoTravelll/
 | [Arquitectura inicial](./docs/02-arquitectura/arquitectura-inicial.md) | Vista general de la solución. |
 | [Estilo arquitectónico](./docs/02-arquitectura/estilo-arquitectonico.md) | Cliente-Servidor, Monolito Modular, Clean Architecture y CQRS. |
 | [Enfoque arquitectónico](./docs/02-arquitectura/enfoque-arquitectonico.md) | Capas, dependencias y flujo interno. |
-| [Arquitectura de despliegue](./docs/02-arquitectura/arquitectura-de-despliegue.md) | AWS `sa-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, Secrets Manager, CloudWatch, ECR, SSM). |
+| [Arquitectura de despliegue](./docs/02-arquitectura/arquitectura-de-despliegue.md) | AWS `us-east-2` + Edge `us-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, Secrets Manager, CloudWatch, ECR, SSM). |
 | [Análisis de BD y caché](./docs/05-validacion-sprint2/01-analisis-bd-y-cache.md) | Índices PostgreSQL 16, `EXPLAIN ANALYZE` y caché Decorator. |
 | [Evidencias de validación Sprint 2](./docs/05-validacion-sprint2/02-evidencias-atributos-calidad.md) | Resultados xUnit, k6 y matriz AC01–AC12. |
 
@@ -842,7 +842,7 @@ DMGoTravelll/
 | **ADR-017** | API Gateway independiente | ⏸️ Diferida |
 | **ADR-018** | RabbitMQ + Transactional Outbox (con fallback `InProcess`) | ✅ |
 | **ADR-019** | Redis Caché Distribuida Pública (`RP06` + fail-open) | ✅ |
-| **ADR-020** | Despliegue AWS `sa-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, ECR, SSM, OIDC) | ✅ |
+| **ADR-020** | Despliegue AWS `us-east-2` + Edge `us-east-1` (CloudFront + WAF, S3, ALB, EC2, RDS, ECR, SSM, OIDC) | ✅ |
 
 ### API Gateway
 
@@ -943,7 +943,7 @@ La decisión podrá revisarse si en el futuro aparecen:
 - [x] GitHub Actions (`.github/workflows/ci.yml`).
 - [x] Variables de entorno (`.env.example`) y Health Check (`/health`).
 - [x] `Dockerfile` multi-stage (.NET 10, usuario no-root) y `.dockerignore` listos para Amazon ECR / EC2.
-- [ ] Despliegue productivo en AWS `sa-east-1` (`specs/015-aws-deployment`: Terraform, OIDC, ECR, SSM, CloudFront + WAF, S3, ALB, EC2, RDS).
+- [ ] Despliegue productivo en AWS `us-east-2` + Edge `us-east-1` (`specs/015-aws-deployment`: Terraform, OIDC, ECR, SSM, CloudFront + WAF, S3, ALB, EC2, RDS).
 
 ---
 

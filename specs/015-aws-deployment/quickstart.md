@@ -1,4 +1,4 @@
-# Quickstart / Runbook: Despliegue AWS (sa-east-1)
+# Quickstart / Runbook: Despliegue AWS (us-east-2)
 
 **Feature**: `015-aws-deployment` | **Date**: 2026-12-10
 
@@ -25,7 +25,7 @@ aws sts get-caller-identity --profile dmgotravel-admin
    ```powershell
    cd infra/terraform/bootstrap
    terraform init
-   terraform apply -var "region=sa-east-1"     # crea bucket dmgotravel-tfstate-<account> (versionado, cifrado, BPA)
+   terraform apply -var "region=us-east-2"     # crea bucket dmgotravel-tfstate-<account> (versionado, cifrado, BPA)
    ```
 3. **Zona DNS**: aplicar solo el recurso de la zona y delegar NS en el registrador:
    ```powershell
@@ -164,7 +164,7 @@ shred -u /tmp/dmgo.dump
 
 ```powershell
 # Bucket frontend no accesible directamente
-curl.exe -s -o NUL -w "%{http_code}" https://<frontend_bucket>.s3.sa-east-1.amazonaws.com/index.html   # 403
+curl.exe -s -o NUL -w "%{http_code}" https://<frontend_bucket>.s3.us-east-2.amazonaws.com/index.html   # 403
 # ALB no accesible sin CloudFront
 curl.exe -sk -o NUL -w "%{http_code}" https://origin-api.dmgotravel.com/health                          # timeout o 403
 # Escaneo de secretos

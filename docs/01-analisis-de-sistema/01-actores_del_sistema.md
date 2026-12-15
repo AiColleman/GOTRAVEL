@@ -8,7 +8,7 @@ La solución se implementará con **React + TypeScript** en el frontend, utiliza
 
 La propia aplicación ASP.NET Core expondrá la **API REST**, utilizará **ASP.NET Core Identity + JWT** para autenticación, **PostgreSQL** como motor relacional, **Entity Framework Core + Npgsql** como mecanismo de persistencia y servicios externos/cloud como **Culqi**, **Resend**, **Google OAuth 2.0 / OpenID Connect** y **Amazon S3** (multimedia privada).
 
-La plataforma se desplegará en **AWS `sa-east-1`** (`ADR-020`): **Amazon Route 53** administrará el DNS, **Amazon CloudFront + AWS WAF** actuará como perímetro único (*same-origin*) sirviendo el frontend desde **Amazon S3** (OAC) y enrutando la API hacia un **Application Load Balancer** y **Amazon EC2** (Docker).
+La plataforma se desplegará en **AWS `us-east-2`** (`ADR-020`): **Amazon Route 53** administrará el DNS, **Amazon CloudFront + AWS WAF** actuará como perímetro único (*same-origin*) sirviendo el frontend desde **Amazon S3** (OAC) y enrutando la API hacia un **Application Load Balancer** y **Amazon EC2** (Docker).
 
 ---
 
@@ -259,7 +259,7 @@ API Gateway       No requerido en V1
 
 ---
 
-## Flujo de acceso (AWS `sa-east-1`, ADR-020)
+## Flujo de acceso (AWS `us-east-2`, ADR-020)
 
 ```text
 Usuario -> Amazon Route 53 -> Amazon CloudFront + AWS WAF (HTTPS, same-origin)

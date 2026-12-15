@@ -6,7 +6,7 @@
 
 | Id | Tipo | Dominio | Protocolo | Cabeceras personalizadas |
 |---|---|---|---|---|
-| `s3-frontend` | S3 REST + OAC | `<bucket>.s3.sa-east-1.amazonaws.com` | HTTPS (sigv4) | — |
+| `s3-frontend` | S3 REST + OAC | `<bucket>.s3.us-east-2.amazonaws.com` | HTTPS (sigv4) | — |
 | `alb-api` | Custom | `origin-api.dmgotravel.com` | `https-only`, TLSv1.2, read timeout 60 s, keep-alive 5 s | `X-Origin-Verify: <secreto>` |
 
 ## 2. Comportamientos (orden de evaluación)

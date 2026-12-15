@@ -18,7 +18,7 @@ Implements shared image validation (`ImageSignatureValidator.cs` checking JPG/PN
 
 **Testing**: xUnit v3 (`Phase6DomainTests`, `Phase6IntegrationsTests`, `AdminCatalogAndMobilityTests`)
 
-**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + private Amazon S3 (IAM) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `us-east-2`) + private Amazon S3 (IAM) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith Media Subsystem)
 

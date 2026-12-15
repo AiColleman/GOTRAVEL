@@ -19,7 +19,7 @@ public sealed class S3MediaStorageTests
         var options = Options.Create(new S3MediaOptions
         {
             BucketName = "dmgotravel-test-media",
-            Region = "sa-east-1",
+            Region = "us-east-2",
             KeyPrefix = "media/"
         });
         var storage = new S3MediaStorage(fakeS3, options);

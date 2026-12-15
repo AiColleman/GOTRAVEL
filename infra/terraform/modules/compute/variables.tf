@@ -78,7 +78,7 @@ variable "enable_custom_domain" {
 }
 
 variable "origin_api_certificate_arn" {
-  description = "ARN del certificado ACM en sa-east-1 para origin-api.<dominio> (requerido solo si enable_custom_domain = true)"
+  description = "ARN del certificado ACM en la región operativa (us-east-2) para origin-api.<dominio> (requerido solo si enable_custom_domain = true)"
   type        = string
   default     = ""
 }

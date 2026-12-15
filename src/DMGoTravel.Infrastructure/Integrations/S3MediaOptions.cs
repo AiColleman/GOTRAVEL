@@ -6,7 +6,7 @@ public sealed class S3MediaOptions
 
     public string BucketName { get; set; } = string.Empty;
 
-    public string Region { get; set; } = "sa-east-1";
+    public string Region { get; set; } = "us-east-2";
 
     public string KeyPrefix { get; set; } = "media/";
 }

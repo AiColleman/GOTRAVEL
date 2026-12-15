@@ -18,7 +18,7 @@ Implements DMGOTRAVEL's dedicated in-monolith Identity & Authentication subsyste
 
 **Testing**: xUnit v3 (`UserProfileDomainTests`, `SliceEndToEndTests`, `RecoverySliceTests`, `ContractSliceTests`), Vitest, Playwright (`account-and-security-flow.spec.ts`), OWASP ZAP script (`tests/quality/run-ac04-owasp-zap.ps1`)
 
-**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `us-east-2`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Stateless JWT REST API + React SPA `AuthContext` & `AuthEditorialPage`)
 

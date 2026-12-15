@@ -1,4 +1,4 @@
-# Implementation Plan: Despliegue productivo en AWS (sa-east-1)
+# Implementation Plan: Despliegue productivo en AWS (us-east-2 + Edge us-east-1)
 
 **Branch**: `015-aws-deployment` | **Date**: 2026-12-10 | **Spec**: [spec.md](spec.md)
 
@@ -6,7 +6,7 @@
 
 ## Summary
 
-Despliega el Monolito Modular DMGOTRAVEL en **AWS `sa-east-1`** siguiendo [ADR-020](../../docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md): Route 53 → CloudFront + WAF → (S3 frontend privado con OAC | ALB HTTPS → EC2 con un contenedor Docker ASP.NET Core 10 en `:8080`) → RDS PostgreSQL 16 privado, S3 multimedia privado, Secrets Manager y CloudWatch; entrega continua con GitHub Actions (OIDC) → ECR (tag = SHA) → Systems Manager. Los cambios de código se limitan a **un adaptador `S3MediaStorage`** detrás del puerto existente `IMediaStorage`, al ajuste de `ForwardedHeaders` para dos saltos de proxy y a la configuración; el resto es infraestructura como código (Terraform), scripts de despliegue y un workflow nuevo. Redis y RabbitMQ quedan en modo `Memory`/`InProcess`.
+Despliega el Monolito Modular DMGOTRAVEL en **AWS `us-east-2`** (región operativa por SCP organizacional, portable vía `var.aws_region`) + **`us-east-1`** para CloudFront/WAF/ACM siguiendo [ADR-020](../../docs/01-analisis-de-sistema/07-desiciones-arquitectonicas.md): Route 53 → CloudFront + WAF → (S3 frontend privado con OAC | ALB HTTPS → EC2 con un contenedor Docker ASP.NET Core 10 en `:8080`) → RDS PostgreSQL 16 privado, S3 multimedia privado, Secrets Manager y CloudWatch; entrega continua con GitHub Actions (OIDC) → ECR (tag = SHA) → Systems Manager. Los cambios de código se limitan a **un adaptador `S3MediaStorage`** detrás del puerto existente `IMediaStorage`, al ajuste de `ForwardedHeaders` para dos saltos de proxy y a la configuración; el resto es infraestructura como código (Terraform), scripts de despliegue y un workflow nuevo. Redis y RabbitMQ quedan en modo `Memory`/`InProcess`.
 
 ## Technical Context
 
@@ -78,7 +78,7 @@ infra/terraform/
 ├── modules/
 │   ├── network/                # VPC, subredes, IGW, NAT, rutas, endpoint S3, SGs
 │   ├── edge/                   # ACM us-east-1, CloudFront, OAC, CF Function, WAF, Route 53
-│   ├── compute/                # ALB, TG, listeners, ACM sa-east-1, EC2, rol/instance profile
+│   ├── compute/                # ALB, TG, listeners, ACM us-east-2, EC2, rol/instance profile
 │   ├── data/                   # KMS, RDS, subnet group, parameter group
 │   ├── storage/                # Buckets frontend, multimedia, logs
 │   ├── secrets/                # Secreto dmgotravel/prod/api (sin valores)

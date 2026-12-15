@@ -7,7 +7,7 @@ Este documento establece cómo se evaluará la calidad de DMGOTRAVEL durante el 
 La evaluación considera la arquitectura documentada del proyecto:
 
 - **Frontend:** React, TypeScript y Vite, publicado en **Amazon S3 (privado, OAC) + Amazon CloudFront** (`ADR-020`).
-- **Backend:** ASP.NET Core 10 como una única aplicación desplegable (contenedor Docker en **Amazon EC2** detrás de **ALB**, `sa-east-1`), organizada como Monolito Modular y basada en Clean Architecture.
+- **Backend:** ASP.NET Core 10 como una única aplicación desplegable (contenedor Docker en **Amazon EC2** detrás de **ALB**, `us-east-2`), organizada como Monolito Modular y basada en Clean Architecture.
 - **Persistencia:** PostgreSQL 16 administrado mediante **Amazon RDS** (subredes privadas, cifrado KMS, TLS obligatorio), Entity Framework Core y Npgsql.
 - **Perímetro de la API y frontend:** **Amazon Route 53 + Amazon CloudFront + AWS WAF** (dominio único *same-origin*) y Application Load Balancer (`X-Origin-Verify`).
 - **Archivos:** **Amazon S3** privado accedido vía IAM (`S3MediaStorage`).

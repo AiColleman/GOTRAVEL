@@ -43,7 +43,7 @@ La arquitectura objetivo utiliza:
 - Resend;
 - Amazon S3 (multimedia privada vía `S3MediaStorage` e IAM).
 
-### Infraestructura (AWS `sa-east-1`, `ADR-020`)
+### Infraestructura (AWS `us-east-2`, `ADR-020`)
 
 - Docker (Amazon ECR + despliegue remoto vía AWS Systems Manager, sin SSH público);
 - Amazon EC2 + Application Load Balancer (VPC `10.20.0.0/16`, 2 AZ);
@@ -444,7 +444,7 @@ Amazon Route 53, Amazon CloudFront + AWS WAF, Application Load Balancer y ASP.NE
 | **Application Load Balancer** | Terminación HTTPS de origen, *health checks* (`/health`), validación de `X-Origin-Verify` y balanceo hacia EC2 (`:8080`). |
 | **ASP.NET Core API (EC2 Docker)** | CORS, rate limiting de aplicación, autenticación, autorización, OpenAPI, errores, logging y reglas de negocio. |
 
-## Flujo unificado (AWS `sa-east-1`)
+## Flujo unificado (AWS `us-east-2`)
 
 ```text
 Usuario

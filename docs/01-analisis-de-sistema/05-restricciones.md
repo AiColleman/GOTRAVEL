@@ -30,7 +30,7 @@ Estas restricciones constituyen decisiones obligatorias para la implementación 
 | **RC16** | Multimedia | Las imágenes y archivos multimedia se almacenarán en un bucket privado de **Amazon S3**, accedido por el backend con IAM (ADR-020, reemplaza a Cloudflare R2). |
 | **RC17** | Background Jobs | Los trabajos persistentes y programados se ejecutan como `BackgroundService` sobre el *Transactional Outbox* de PostgreSQL, con RabbitMQ opcional (ADR-018, que evoluciona ADR-005/Hangfire). En AWS v1 se usa el modo `InProcess`. |
 | **RC18** | Hosting frontend | El frontend React + TypeScript se publica en un bucket privado de **Amazon S3** servido por **Amazon CloudFront** mediante OAC (ADR-020). |
-| **RC19** | Hosting backend | El backend ASP.NET Core se despliega como contenedor Docker en **Amazon EC2** (región `sa-east-1`) detrás de un **Application Load Balancer** (ADR-020). |
+| **RC19** | Hosting backend | El backend ASP.NET Core se despliega como contenedor Docker en **Amazon EC2** (región `us-east-2`) detrás de un **Application Load Balancer** (ADR-020). |
 | **RC20** | DNS y perímetro | **Amazon Route 53** administra el DNS. **Amazon CloudFront + AWS WAF** es el único punto de entrada público para frontend y API (mismo dominio), con TLS, reglas gestionadas y *rate limiting* (ADR-020). |
 | **RC21** | Contenedores | El backend deberá ser ejecutable mediante **Docker**. |
 | **RC22** | Versionamiento | El código y documentación se gestionarán mediante **Git y GitHub**. |
@@ -74,7 +74,7 @@ Estas restricciones constituyen decisiones obligatorias para la implementación 
 
 # 4. Restricciones de despliegue
 
-La infraestructura productiva se despliega en **AWS `sa-east-1`** según **ADR-020** y [`arquitectura-de-despliegue.md`](../02-arquitectura/arquitectura-de-despliegue.md). Un único dominio, servido por CloudFront, enruta el frontend y la API.
+La infraestructura productiva se despliega en **AWS `us-east-2`** según **ADR-020** y [`arquitectura-de-despliegue.md`](../02-arquitectura/arquitectura-de-despliegue.md). Un único dominio, servido por CloudFront, enruta el frontend y la API.
 
 ```text
 Usuario
@@ -166,7 +166,7 @@ Integrations
   Resend
   Amazon S3 (multimedia)
 
-Infrastructure (AWS sa-east-1, ADR-020)
+Infrastructure (AWS us-east-2, ADR-020)
   Docker
   Amazon EC2 + Application Load Balancer
   Amazon Route 53

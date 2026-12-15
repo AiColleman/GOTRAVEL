@@ -373,7 +373,7 @@ flowchart LR
 
 # 8. Despliegue
 
-La arquitectura productiva en AWS `sa-east-1` (`ADR-020`) utiliza:
+La arquitectura productiva en AWS `us-east-2` (`ADR-020`) utiliza:
 
 ```text
 Frontend

@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Despliegue productivo en AWS (sa-east-1)
+# Specification Quality Checklist: Despliegue productivo en AWS (us-east-2)
 
 **Purpose**: Validate specification completeness and quality before proceeding to implementation
 **Created**: 2026-12-10

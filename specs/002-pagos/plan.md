@@ -18,7 +18,7 @@ Implements Culqi electronic payment processing (card and Yape), HMAC-SHA256 webh
 
 **Testing**: xUnit v3 (`Phase6DomainTests`, `Phase6IntegrationsTests`, `ReservationPaymentMethodsTests`, `ReservationPaymentPrecedenceTests`, `ReservationPaymentRejectionTests`, `ReservationPaymentAuditTests`), Vitest, Playwright (`booking-and-checkout-flow.spec.ts`)
 
-**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `us-east-2`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith REST API + React SPA)
 

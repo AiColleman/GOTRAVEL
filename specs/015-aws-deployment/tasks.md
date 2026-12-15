@@ -1,8 +1,8 @@
 ---
-description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (ADR-020) while preserving 001–014 business logic"
+description: "Actionable task list for deploying DMGOTRAVEL to AWS us-east-2 (ADR-020) while preserving 001–014 business logic"
 ---
 
-# Tasks: Despliegue productivo en AWS (sa-east-1)
+# Tasks: Despliegue productivo en AWS (us-east-2)
 
 **Input**: Design documents from `/specs/015-aws-deployment/`
 
@@ -31,7 +31,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 - [x] T005 [P] Actualizar diagrama de contenedores (Render/Vercel/Supabase/R2 → AWS) en docs/04-modelo-C4/Nivel2-DiagramadeContenedores.md y docs/04-modelo-C4/Nivel1-DiagramadeContextodelSistema.md
 - [ ] T006 Bootstrap manual de cuenta: MFA, rol administrador, AWS Budgets (quickstart §0–§1)
 - [x] T007 Crear infra/terraform/bootstrap/main.tf (bucket de estado `dmgotravel-tfstate-<account>`, versionado, cifrado, BPA) y aplicarlo
-- [x] T008 [P] Crear esqueleto infra/terraform/envs/production/{backend.tf,providers.tf,variables.tf,main.tf,outputs.tf,production.tfvars.example} con proveedores `aws` (sa-east-1) y `aws.us_east_1` y etiquetas por defecto (`Project`, `Environment`, `ManagedBy`)
+- [x] T008 [P] Crear esqueleto infra/terraform/envs/production/{backend.tf,providers.tf,variables.tf,main.tf,outputs.tf,production.tfvars.example} con proveedores `aws` (us-east-2) y `aws.us_east_1` y etiquetas por defecto (`Project`, `Environment`, `ManagedBy`)
 - [x] T009 [P] Añadir `infra/terraform/**/.terraform/`, `*.tfstate*`, `*.tfvars` (excepto `.example`), `tfplan` a .gitignore
 
 ---
@@ -47,7 +47,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 - [x] T010 Añadir `AWSSDK.S3` y `AWSSDK.Extensions.NETCore.Setup` solo a src/DMGoTravel.Infrastructure/DMGoTravel.Infrastructure.csproj
 - [x] T011 [P] Añadir regla "Domain y Application no referencian `Amazon.*`" en tests/DMGoTravel.ArchitectureTests/CleanArchitectureTests.cs
 - [x] T012 [P] Ajustar `ForwardedHeadersOptions.ForwardLimit = 2` y actualizar comentario (CloudFront → ALB) en src/DMGoTravel.Api/Program.cs (research R13)
-- [x] T013 [P] Añadir secciones `Media` (`Provider=Local`) y `S3Media` (`BucketName`, `Region=sa-east-1`, `KeyPrefix=media/`) en src/DMGoTravel.Api/appsettings.json
+- [x] T013 [P] Añadir secciones `Media` (`Provider=Local`) y `S3Media` (`BucketName`, `Region=us-east-2`, `KeyPrefix=media/`) en src/DMGoTravel.Api/appsettings.json
 - [x] T014 [P] Documentar sección AWS (`Media__Provider`, `S3Media__*`, `AuthCookies__SameSite=Lax`, eliminar `R2__*` como obsoletas) en .env.example
 - [x] T015 [P] Crear frontend-peru-premium/.env.production con `VITE_API_BASE_URL=` (vacío, same-origin)
 
@@ -87,7 +87,7 @@ description: "Actionable task list for deploying DMGOTRAVEL to AWS sa-east-1 (AD
 **Independent Test**: Navegación del SPA con recarga en ruta profunda, `/health` y `/api/v1/...` vía dominio, `404` de API intacto, acceso directo a S3/ALB denegado.
 
 - [x] T027 [P] [US1] Crear infra/terraform/modules/storage: bucket frontend (BPA, versionado, policy OAC con `AWS:SourceArn`), bucket multimedia (BPA, versionado, deny no-TLS), bucket logs opcional
-- [x] T028 [US1] Añadir a modules/compute: ACM sa-east-1 `origin-api.<dominio>`, ALB, target group `/health`, listener 80→443, listener 443 con regla `X-Origin-Verify` y default 403 (edge-routing-contract.md §6)
+- [x] T028 [US1] Añadir a modules/compute: ACM us-east-2 `origin-api.<dominio>`, ALB, target group `/health`, listener 80→443, listener 443 con regla `X-Origin-Verify` y default 403 (edge-routing-contract.md §6)
 - [x] T029 [P] [US1] Crear infra/terraform/cloudfront-functions/spa-rewrite.js y www-redirect.js (research R3)
 - [x] T030 [US1] Crear infra/terraform/modules/edge: zona Route 53, ACM us-east-1, OAC, distribución con orígenes y comportamientos de edge-routing-contract.md §1–§2, response headers policy §3, registros Alias apex/www/origin-api
 - [x] T031 [US1] Añadir WAF Web ACL (scope CLOUDFRONT, us-east-1) con reglas de edge-routing-contract.md §5 en modo `Count`

@@ -1,4 +1,4 @@
-# Research: Despliegue productivo en AWS (sa-east-1)
+# Research: Despliegue productivo en AWS (us-east-2 + Edge us-east-1)
 
 **Feature**: `015-aws-deployment` | **Date**: 2026-12-10
 
@@ -8,7 +8,7 @@ Cada decisión sigue el formato *Decision / Rationale / Alternatives considered*
 
 ## R1. Región
 
-- **Decision**: `sa-east-1` (São Paulo) para todos los recursos regionales. Solo el certificado ACM de CloudFront y la Web ACL de WAF (`scope = CLOUDFRONT`) se crean en `us-east-1`, por requisito de AWS.
+- **Decision**: `us-east-2` (Ohio) para todos los recursos regionales en cumplimiento de la SCP organizacional de la cuenta AWS (`057122764582`) — originalmente diseñado para `sa-east-1` y totalmente portable vía `var.aws_region`. Solo el certificado ACM de CloudFront y la Web ACL de WAF (`scope = CLOUDFRONT`) se crean en `us-east-1`, por requisito de AWS.
 - **Rationale**: Menor latencia hacia Perú entre las regiones AWS con todos los servicios requeridos; coincide con el diagrama.
 - **Alternatives**: `us-east-1` (más barata, +60–80 ms de latencia desde Lima).
 
@@ -38,14 +38,14 @@ function handler(event) {
 
 - **Decision**: (1) `sg-alb` admite 443 solo desde la *managed prefix list* `com.amazonaws.global.cloudfront.origin-facing`; (2) CloudFront envía `X-Origin-Verify: <valor aleatorio>` y la regla por defecto del *listener* responde `403`, con una regla de prioridad 1 que reenvía al *target group* solo si la cabecera coincide.
 - **Rationale**: La lista de prefijos limita a IPs de CloudFront, pero cualquier cliente de CloudFront podría apuntar a nuestro ALB; la cabecera secreta cierra ese hueco.
-- **Alternatives**: CloudFront VPC Origins con ALB interno (válido y más limpio; considerar cuando esté disponible en `sa-east-1` y el equipo lo domine).
+- **Alternatives**: CloudFront VPC Origins con ALB interno (válido y más limpio; considerar cuando el equipo lo domine en `us-east-2`).
 
 ## R5. Ubicación de la instancia EC2 y salida a Internet
 
 - **Decision**: EC2 en subred **privada** con **1 NAT Gateway** (AZ A) + *gateway endpoint* S3.
 - **Rationale**: Coherente con el diagrama (EC2 sin exposición pública). El backend necesita salida HTTPS a Culqi, Resend, Google, ECR, SSM, Secrets Manager y CloudWatch.
 - **Alternatives**:
-  - EC2 en subred pública con IP pública y SG cerrado (ahorra el NAT, ~USD 35–45/mes en `sa-east-1` + tráfico, pero expone una IP pública).
+  - EC2 en subred pública con IP pública y SG cerrado (ahorra el NAT, ~USD 32–35/mes en `us-east-2` + tráfico, pero expone una IP pública).
   - VPC *interface endpoints* para ECR/SSM/Secrets/Logs (≈ USD 8–10/mes cada uno por AZ; no cubren Culqi/Resend/Google, así que el NAT sigue siendo necesario).
 
 ## R6. Tipo de instancia y SO
@@ -116,7 +116,7 @@ function handler(event) {
 
 ## R17. Coste orientativo (a validar en AWS Pricing Calculator)
 
-Principales costes fijos mensuales en `sa-east-1` (sin capa gratuita, valores aproximados, pueden variar):
+Principales costes fijos mensuales en `us-east-2` (sin capa gratuita, valores aproximados, pueden variar):
 
 | Recurso | Orden de magnitud |
 |---|---|

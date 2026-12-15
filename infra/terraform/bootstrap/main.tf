@@ -12,7 +12,7 @@ terraform {
 variable "region" {
   description = "Región AWS para el bucket de estado remoto de Terraform"
   type        = string
-  default     = "sa-east-1"
+  default     = "us-east-2"
 }
 
 provider "aws" {

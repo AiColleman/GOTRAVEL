@@ -18,7 +18,7 @@ Implements the informational-only Mobility showcase (`MobilityItem` aggregate, `
 
 **Testing**: xUnit v3 (`CatalogMobilityDomainTests`, `AdminCatalogAndMobilityTests`), Vitest, Playwright, k6 (`load-2000vu.js`)
 
-**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `sa-east-1`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
+**Target Platform**: Linux Docker container (Amazon EC2 + ALB, `us-east-2`) + React SPA (Amazon S3 + CloudFront, `ADR-020`)
 
 **Project Type**: Web application (Modular Monolith REST API + React SPA)
 

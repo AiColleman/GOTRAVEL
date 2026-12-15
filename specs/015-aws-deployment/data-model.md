@@ -52,7 +52,7 @@ erDiagram
 |---|---|---|
 | Route 53 Hosted Zone | `dmgotravel.com` | NS delegados en el registrador |
 | ACM Certificate (us-east-1) | `dmgotravel.com`, `www.dmgotravel.com`, validación DNS | Debe estar `ISSUED` antes de CloudFront |
-| ACM Certificate (sa-east-1) | `origin-api.dmgotravel.com` | Para el *listener* HTTPS del ALB |
+| ACM Certificate (us-east-2) | `origin-api.dmgotravel.com` | Para el *listener* HTTPS del ALB |
 | CloudFront Distribution | aliases apex/www, `PriceClass_All` (incluye Sudamérica), `TLSv1.2_2021`, HTTP/2+3, `default_root_object=index.html`, logging opcional | Ver [edge-routing-contract.md](contracts/edge-routing-contract.md) |
 | Origin Access Control | tipo `s3`, firma `always`, `sigv4` | — |
 | CloudFront Function | `spa-rewrite` (viewer-request, default behavior), `www-redirect` | Runtime `cloudfront-js-2.0` |
@@ -63,7 +63,7 @@ erDiagram
 | Recurso | Atributos clave | Reglas |
 |---|---|---|
 | ALB | internet-facing, subredes públicas A/B, `drop_invalid_header_fields=true`, `idle_timeout=60` | Deletion protection en prod |
-| Listener 443 | cert sa-east-1, policy `ELBSecurityPolicy-TLS13-1-2-2021-06`; default action `fixed-response 403`; regla 1: header `X-Origin-Verify` = secreto → forward TG | — |
+| Listener 443 | cert us-east-2, policy `ELBSecurityPolicy-TLS13-1-2-2021-06`; default action `fixed-response 403`; regla 1: header `X-Origin-Verify` = secreto → forward TG | — |
 | Listener 80 | redirect 301 → 443 | — |
 | Target Group | HTTP 8080, `target_type=instance`, health `/health` 200, interval 15 s, healthy 2, unhealthy 3, deregistration 30 s | — |
 | EC2 Instance | AL2023 x86_64, `t3.small`, subnet app A, EBS gp3 20 GiB cifrado, `metadata_options{http_tokens=required, http_put_response_hop_limit=2}`, sin `key_name`, `user_data=deploy/ec2/user-data.sh`, tag `Role=dmgotravel-api` | El tag es el selector de SSM |
@@ -103,7 +103,7 @@ erDiagram
 ```json
 {
   "Media": { "Provider": "Local" },
-  "S3Media": { "BucketName": "", "Region": "sa-east-1", "KeyPrefix": "media/" }
+  "S3Media": { "BucketName": "", "Region": "us-east-2", "KeyPrefix": "media/" }
 }
 ```
 

@@ -18,7 +18,7 @@ Implements automated expiration of `pending` reservations and idempotent release
 
 **Testing**: xUnit v3 (`ReservationExpiryDomainTests`, `ReservationExpiryTests`)
 
-**Target Platform**: Linux Docker container (Amazon EC2, `sa-east-1`, `ADR-020`)
+**Target Platform**: Linux Docker container (Amazon EC2, `us-east-2`, `ADR-020`)
 
 **Project Type**: Backend Modular Monolith hosted background worker + CQRS command
 

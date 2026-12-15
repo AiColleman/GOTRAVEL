@@ -18,7 +18,7 @@ La solución se implementará como una aplicación web con:
 - **Correo:** Resend.
 - **Multimedia:** Amazon S3 (bucket privado vía IAM, `S3MediaStorage`).
 - **Hosting frontend:** Amazon S3 (privado, OAC) + Amazon CloudFront.
-- **Hosting backend:** Amazon EC2 (Docker) detrás de Application Load Balancer (`sa-east-1`).
+- **Hosting backend:** Amazon EC2 (Docker) detrás de Application Load Balancer (`us-east-2`).
 - **DNS y perímetro:** Amazon Route 53 + Amazon CloudFront + AWS WAF (`ADR-020`).
 - **API Gateway independiente:** no requerido en la primera versión.
 
@@ -46,7 +46,7 @@ flowchart LR
         S3F[("S3 Frontend<br/>React 19 + TypeScript + Vite")]
     end
 
-    subgraph BACK["Backend (VPC 10.20.0.0/16 · sa-east-1)"]
+    subgraph BACK["Backend (VPC 10.20.0.0/16 · us-east-2)"]
         ALB["Application Load Balancer<br/>HTTPS · health checks"]
         EC2["Amazon EC2 (Docker)<br/>ASP.NET Core 10 · Monolito Modular :8080"]
 
@@ -83,7 +83,7 @@ flowchart LR
 ![Diagrama de la arquitectura inicial](/img/DMGOTRAVEL-arquitectura-inicial.png)
 # 2. Flujo de acceso
 
-## 2.1 Frontend y API (same-origin en AWS `sa-east-1`)
+## 2.1 Frontend y API (same-origin en AWS `us-east-2`)
 
 Frontend y API se publican bajo el mismo dominio servido por **Amazon CloudFront + AWS WAF** (`ADR-020`):
 

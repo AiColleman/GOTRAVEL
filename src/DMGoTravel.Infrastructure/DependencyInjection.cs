@@ -118,7 +118,7 @@ public static class DependencyInjection
                     "S3Media:BucketName es obligatorio cuando Media:Provider está configurado en S3.");
             }
 
-            var s3Region = configuration["S3Media:Region"] ?? "sa-east-1";
+            var s3Region = configuration["S3Media:Region"] ?? "us-east-2";
             services.AddAWSService<IAmazonS3>(new AWSOptions
             {
                 Region = RegionEndpoint.GetBySystemName(s3Region)

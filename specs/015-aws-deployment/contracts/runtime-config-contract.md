@@ -34,12 +34,12 @@ El contenedor recibe **toda** su configuración por variables de entorno con la 
 | `AuthCookies__SameSite` | STATIC | Sí | `Lax` |
 | `Media__Provider` | STATIC | Sí | `S3` |
 | `S3Media__BucketName` | STATIC | Sí si `S3` | `dmgotravel-prod-media-<account>` (output Terraform) |
-| `S3Media__Region` | STATIC | Sí si `S3` | `sa-east-1` |
+| `S3Media__Region` | STATIC | Sí si `S3` | `us-east-2` |
 | `S3Media__KeyPrefix` | STATIC | No | `media/` |
 | `Caching__Provider` | STATIC | Sí | `Memory` |
 | `Messaging__Provider` | STATIC | Sí | `InProcess` |
 | `AdminBootstrap__Email` / `__Password` / `__FullName` | SECRET | Solo 1er arranque | Contraseña ≥ 12 caracteres; retirar del secreto tras crear la cuenta |
-| `AWS_REGION` | STATIC | Sí | `sa-east-1` |
+| `AWS_REGION` | STATIC | Sí | `us-east-2` |
 
 **Prohibidas en producción**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (las credenciales vienen del rol de instancia vía IMDSv2), cualquier `R2__*` (obsoleto por ADR-020), `Redis__*` y `RabbitMq__*` mientras los proveedores sean `Memory`/`InProcess`.
 
@@ -47,7 +47,7 @@ El contenedor recibe **toda** su configuración por variables de entorno con la 
 
 ```json
 {
-  "ConnectionStrings__DefaultConnection": "Host=dmgotravel-prod-db.xxxx.sa-east-1.rds.amazonaws.com;Port=5432;Database=dmgotravel;Username=dmgotravel_app;Password=CHANGE_ME;SSL Mode=Require",
+  "ConnectionStrings__DefaultConnection": "Host=dmgotravel-prod-db.xxxx.us-east-2.rds.amazonaws.com;Port=5432;Database=dmgotravel;Username=dmgotravel_app;Password=CHANGE_ME;SSL Mode=Require",
   "Jwt__PrivateKeyPem": "-----BEGIN PRIVATE KEY-----\\nMIIE...\\n-----END PRIVATE KEY-----",
   "Culqi__PublicKey": "pk_test_CHANGE_ME",
   "Culqi__SecretKey": "sk_test_CHANGE_ME",

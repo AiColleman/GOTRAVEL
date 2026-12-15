@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy to AWS (sa-east-1)
+    name: Deploy to AWS (us-east-2)
     runs-on: ubuntu-latest
     environment: production
     if: >-

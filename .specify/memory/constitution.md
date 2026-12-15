@@ -213,7 +213,7 @@ regressions across sprints.
   HTTP email sender (Svix webhooks), Google OAuth 2.0 / OIDC PKCE, and `IMediaStorage`
   (`LocalSandboxMediaStorage` locally; `S3MediaStorage` over a private Amazon S3 bucket with IAM
   instance-role credentials in AWS, per `ADR-020`).
-- **Target Cloud Topology (`ADR-020`)**: AWS `sa-east-1`. Route 53 → CloudFront + AWS WAF →
+- **Target Cloud Topology (`ADR-020`)**: AWS `us-east-2` (regional, por SCP organizacional; portable vía `var.aws_region`) + `us-east-1` (CloudFront/WAF/ACM global). Route 53 → CloudFront + AWS WAF →
   (a) private S3 frontend bucket via OAC and (b) `/api/*` + `/health` to an HTTPS Application Load
   Balancer → a single EC2 instance running the monolith Docker container on port 8080 → RDS
   PostgreSQL 16 (private), S3 media (private), Secrets Manager, CloudWatch. Redis and RabbitMQ are

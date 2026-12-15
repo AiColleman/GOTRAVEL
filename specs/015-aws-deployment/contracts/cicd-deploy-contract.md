@@ -17,7 +17,7 @@
 
 | Variable | Ejemplo |
 |---|---|
-| `AWS_REGION` | `sa-east-1` |
+| `AWS_REGION` | `us-east-2` |
 | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::<account>:role/dmgotravel-prod-gha-deploy` |
 | `ECR_REPOSITORY` | `dmgotravel-api` |
 | `FRONTEND_BUCKET` | `dmgotravel-prod-frontend-<account>` |
@@ -93,7 +93,7 @@ job deploy (ubuntu-latest, environment: production)
 | FrontendSync | `s3:ListBucket` | bucket frontend |
 | FrontendObjects | `s3:PutObject`, `s3:DeleteObject`, `s3:GetObject` | `bucket frontend/*` |
 | Invalidate | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation` | ARN de la distribución |
-| SsmSend | `ssm:SendCommand` | documento `arn:aws:ssm:sa-east-1::document/AWS-RunShellScript` + instancias con `ssm:resourceTag/Role = dmgotravel-api` |
+| SsmSend | `ssm:SendCommand` | documento `arn:aws:ssm:us-east-2::document/AWS-RunShellScript` + instancias con `ssm:resourceTag/Role = dmgotravel-api` |
 | SsmRead | `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` | `*` |
 
 ### 5.4 Rol de instancia `dmgotravel-prod-ec2-api`
@@ -103,7 +103,7 @@ job deploy (ubuntu-latest, environment: production)
 | `AmazonSSMManagedInstanceCore` (gestionada) | agente SSM | — |
 | EcrPull | `ecr:GetAuthorizationToken` (`*`), `ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer`, `ecr:BatchCheckLayerAvailability` | repo `dmgotravel-api` |
 | Secret | `secretsmanager:GetSecretValue` | ARN de `dmgotravel/prod/api` |
-| Kms | `kms:Decrypt` | clave del secreto (condición `kms:ViaService = secretsmanager.sa-east-1.amazonaws.com`) |
+| Kms | `kms:Decrypt` | clave del secreto (condición `kms:ViaService = secretsmanager.us-east-2.amazonaws.com`) |
 | MediaList | `s3:ListBucket` (condición `s3:prefix = media/*`) | bucket multimedia |
 | MediaObjects | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` | `bucket multimedia/media/*` |
 | Logs | `logs:CreateLogStream`, `logs:PutLogEvents`, `logs:DescribeLogStreams` | grupo `/dmgotravel/prod/api` y `/aws/ssm/*` |

@@ -547,11 +547,11 @@ La decisión podrá revisarse si aparecen:
 
 ---
 
-# ADR-020 — Despliegue productivo en AWS (sa-east-1) con CloudFront, EC2, RDS y S3
+# ADR-020 — Despliegue productivo en AWS (us-east-2 + Edge us-east-1) con CloudFront, EC2, RDS y S3
 
 **Estado:** Aceptada (2026-12-10). Reemplaza total o parcialmente ADR-004, ADR-006, ADR-012, ADR-013 y ADR-014.
 
-**Decisión:** Desplegar DMGOTRAVEL en **AWS región `sa-east-1` (São Paulo)** según el diagrama [`img/DMGOTRAVEL-despliegue-aws.jpg`](../../img/DMGOTRAVEL-despliegue-aws.jpg) y la especificación [`specs/015-aws-deployment`](../../specs/015-aws-deployment/spec.md):
+**Decisión:** Desplegar DMGOTRAVEL en **AWS región `us-east-2` (Ohio)** para los recursos regionales (en cumplimiento de la *Service Control Policy (SCP)* organizacional de la cuenta AWS `057122764582`; originalmente diseñado para `sa-east-1` y totalmente portable vía `var.aws_region`) y en **`us-east-1`** para CloudFront, AWS WAFv2 (`scope = CLOUDFRONT`) y el certificado ACM público de CloudFront, según el diagrama [`img/DMGOTRAVEL-despliegue-aws.jpg`](../../img/DMGOTRAVEL-despliegue-aws.jpg) y la especificación [`specs/015-aws-deployment`](../../specs/015-aws-deployment/spec.md):
 
 ```text
 Usuarios -> Route 53 -> CloudFront + AWS WAF
@@ -569,7 +569,7 @@ GitHub Actions (OIDC) -> Amazon ECR (tag = commit SHA) -> AWS Systems Manager (R
 ### Justificación
 
 - Consolida hosting, base de datos, almacenamiento, DNS, perímetro, secretos, observabilidad y CI/CD en un único proveedor con IAM de mínimo privilegio, reduciendo credenciales de larga duración repartidas en Vercel, Render, Supabase y Cloudflare.
-- `sa-east-1` es la región AWS más cercana a Perú con el catálogo completo de servicios necesarios.
+- `us-east-2` (Ohio) cumple con la SCP organizacional de la cuenta AWS productiva (`057122764582`) y ofrece el catálogo completo de servicios necesarios a menor costo; la infraestructura queda parametrizada (`var.aws_region`) para portabilidad a `sa-east-1` u otra región sin cambios estructurales.
 - Un **único dominio** servido por CloudFront (frontend + `/api/*`) convierte el SPA y la API en *same-origin*: elimina CORS en producción y permite cookies de autenticación `SameSite=Lax/Strict` en lugar de `SameSite=None`.
 - Mantiene intacto el Monolito Modular (ADR-001) y Clean Architecture (ADR-002): el cambio es exclusivamente de infraestructura y de adaptadores (`IMediaStorage` → `S3MediaStorage`).
 - RDS en subredes privadas, S3 con *Block Public Access* + OAC, ALB que solo acepta tráfico de CloudFront y EC2 sin SSH público (acceso por SSM) cumplen defensa en profundidad (`AC04`, `RS01`–`RS12`).
@@ -615,7 +615,7 @@ GitHub Actions (OIDC) -> Amazon ECR (tag = commit SHA) -> AWS Systems Manager (R
 | ADR-017 | API Gateway independiente | Diferida / No adoptada |
 | ADR-018 | RabbitMQ + Transactional Outbox (con fallback InProcess) | Aceptada |
 | ADR-019 | Redis Caché Distribuida Pública (RP06 + fail-open) | Aceptada |
-| ADR-020 | Despliegue AWS sa-east-1 (CloudFront + WAF, S3, ALB, EC2, RDS, Secrets Manager, CloudWatch, ECR, SSM, GitHub OIDC) | Aceptada |
+| ADR-020 | Despliegue AWS us-east-2 + Edge us-east-1 (CloudFront + WAF, S3, ALB, EC2, RDS, Secrets Manager, CloudWatch, ECR, SSM, GitHub OIDC) | Aceptada |
 
 ---
 
@@ -657,7 +657,7 @@ Integrations
   Resend
   Amazon S3 (multimedia privada vía IAM)
 
-Infrastructure (AWS sa-east-1, ADR-020)
+Infrastructure (AWS us-east-2 + Edge us-east-1, ADR-020)
   Docker
   Amazon EC2 + Application Load Balancer
   Amazon Route 53

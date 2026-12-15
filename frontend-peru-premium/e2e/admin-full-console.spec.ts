@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('DMGOTRAVEL — Consola Administrativa Integral (10 Módulos)', () => {
-  test('8. Login Admin y recorrido completo de las 10 secciones administrativas sin errores', async ({
+test.describe('DMGOTRAVEL — Consola Administrativa Integral (11 Módulos)', () => {
+  test('8. Login Admin y recorrido completo de las 11 secciones administrativas y redirecciones sin errores', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -28,6 +28,7 @@ test.describe('DMGOTRAVEL — Consola Administrativa Integral (10 Módulos)', ()
       '/admin/galeria',
       '/admin/clientes',
       '/admin/auditoria',
+      '/admin/infraestructura',
     ];
 
     for (const route of allAdminRoutes) {
@@ -35,6 +36,16 @@ test.describe('DMGOTRAVEL — Consola Administrativa Integral (10 Módulos)', ()
       expect(resp?.status() ?? 200, `Estado inválido en ${route}`).toBeLessThan(400);
       await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10_000 });
     }
+
+    // Verificar redirecciones heredadas administrativas
+    await page.goto('/admin', { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(/\/admin\/reportes/);
+
+    await page.goto('/admin/comercial', { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(/\/admin\/hoteles/);
+
+    await page.goto('/admin/gobernanza', { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(/\/admin\/clientes/);
 
     expect(pageErrors, `Errores JS en panel admin: ${pageErrors.join('; ')}`).toEqual([]);
     expect(server5xx, `Errores 5xx en panel admin: ${server5xx.join('; ')}`).toEqual([]);

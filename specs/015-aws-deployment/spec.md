@@ -1,4 +1,4 @@
-# Feature Specification: Despliegue productivo en AWS (sa-east-1)
+# Feature Specification: Despliegue productivo en AWS (us-east-2 + Edge us-east-1)
 
 **Feature Branch**: `015-aws-deployment`
 
@@ -111,7 +111,7 @@ Como operador, quiero ver los logs del backend y recibir alertas cuando haya err
 - **Subidas de 5 MB** no deben ser bloqueadas por la regla de tamaño de cuerpo del WAF.
 - **Reinicio de la instancia EC2**: el contenedor se reinicia solo (`--restart unless-stopped`) con la última imagen desplegada.
 - **Fallo del NAT Gateway**: se interrumpen las llamadas salientes (Culqi, Resend, Google); las operaciones afectadas fallan de forma controlada y el *outbox* reintenta los correos.
-- **Certificados**: el certificado de CloudFront debe estar en `us-east-1`; el del ALB en `sa-east-1`.
+- **Certificados**: el certificado de CloudFront debe estar en `us-east-1`; el del ALB en `us-east-2` (región operativa por SCP organizacional; portable vía `var.aws_region`).
 
 ## Requirements *(mandatory)*
 
